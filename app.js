@@ -150,26 +150,26 @@ const nearTrip = () => { const now = todayIso(); return S.all('trip', x => x.end
 // 初期リストで消した・足したとき、いちばん近い旅行にも反映するか聞く。旅行に関係のないものなら聞かない
 const some = l => (l.length > 3 ? `${l.slice(0, 2).map(x => `「${x}」`).join('')}ほか${l.length - 2}件` : l.map(x => `「${x}」`).join('')); // 多いときは2つだけ名前を出す
 function alsoTrip(gone, added, msg, un, kids = []) { // kids: カテゴリといっしょに消した、初期リストの項目
-  const t = nearTrip(), plain = () => { if (msg) toast(msg, un); }, ids = [], names = [], put = [], only = [], dup = []; const where = i => (i.local ? '現地で買う' : S.get(i.tc)?.name || '日本で用意');
+  const t = nearTrip(), plain = () => { if (msg) toast(msg, un); }, ids = [], names = [], put = [], only = [], dup = [], own = []; const where = i => (i.local ? '現地で買う' : S.get(i.tc)?.name || '日本で用意');
   if (!t || [...gone, ...added].some(r => r.k !== 'tpl' && r.k !== 'cat')) return plain();
   const its = S.all('it', i => i.trip === t.id);
   for (const r of gone) {
-    if (r.k === 'cat') { const c = S.get(`${t.id}:${r.id}`); if (!c) continue; const l = its.filter(i => i.tc === c.id && !i.local); ids.push(c.id, ...l.map(i => i.id)); only.push(...l.filter(i => !kids.some(x => x.id === i.src || (x.name === i.name && l.filter(j => j.name === i.name).length === 1))).map(i => i.name)); names.push(`「${c.name}」` + (l.length ? `と中の${l.length}件` : '')); continue; }
+    if (r.k === 'cat') { const c = S.get(`${t.id}:${r.id}`); if (!c) continue; const l = its.filter(i => i.tc === c.id && !i.local); ids.push(c.id, ...l.map(i => i.id)); only.push(...l.filter(i => !kids.some(x => x.id === i.src || (i.src && x.name === i.name && l.filter(j => j.name === i.name).length === 1))).map(i => i.name)); names.push(`「${c.name}」` + (l.length ? `と中の${l.length}件` : '')); continue; }
     const same = its.filter(i => i.src === r.id), byName = its.filter(i => i.name === r.name && (r.local ? i.local : !i.local && i.tc === `${t.id}:${r.cat}`)), l = same.length ? same : byName.length === 1 ? byName : []; // 旅行で名前を変えていても見つける。手で足した同じ名前のものは、同じカテゴリに1件だけのとき
-    ids.push(...l.map(i => i.id)); names.push(...l.map(i => ((r.local ? i.local : !i.local && i.tc === `${t.id}:${r.cat}`) ? '' : `「${where(i)}」の`) + `「${i.name}」`)); // 旅行で別の場所へ移していたら、その場所も書く
+    own.push(...l.filter(i => !i.src).map(i => i.name)); ids.push(...l.map(i => i.id)); names.push(...l.map(i => ((r.local ? i.local : !i.local && i.tc === `${t.id}:${r.cat}`) ? '' : `「${where(i)}」の`) + `「${i.name}」`)); // 旅行で別の場所へ移していたら、その場所も書く
   }
   for (const c of added.filter(r => r.k === 'cat')) if (!S.get(`${t.id}:${c.id}`)) put.push({ id: `${t.id}:${c.id}`, k: 'tc', trip: t.id, cat: c.id, name: c.name, icon: c.icon, o: c.o });
   const has = new Set(its.map(i => i.name)), srcs = new Set(its.map(i => i.src)), end = {};
   for (const r of added.filter(r => r.k === 'tpl' && !r.off)) {
     const tc = r.local ? '' : `${t.id}:${r.cat}`; if (srcs.has(r.id) || (tc && !S.get(tc) && !put.some(p => p.id === tc))) continue;
     // 同じ名前の物がもうあるとき：同じ所なら足さない。別の所なら、1つずつ足すときだけ、どこにあるかを出して聞く
-    if (has.has(r.name)) { const l = its.filter(i => i.name === r.name); if (!l.length || added.some(x => x.k === 'cat') || put.some(p => p.k === 'it' && p.tc === tc && p.name === r.name) || l.some(i => (r.local ? i.local : !i.local && i.tc === tc))) continue; dup.push(`「${r.name}」は、${t.name}の「${where(l[0])}」にもうあります。`); }
+    if (has.has(r.name)) { const l = its.filter(i => i.name === r.name); if (!l.length || added.some(x => x.k === 'cat') || put.some(p => p.k === 'it' && p.tc === tc && p.name === r.name) || l.some(i => (r.local ? i.local : !i.local && i.tc === tc))) continue; dup.push(`「${r.name}」は、${t.name}の${[...new Set(l.map(where))].map(x => `「${x}」`).join('')}にもうあります。`); }
     has.add(r.name); end[tc] ??= nextO(its.filter(i => (r.local ? i.local : i.tc === tc && !i.local))); put.push({ ...fromTpl(t.id, tc, r), o: end[tc]++ });
   }
   if (!ids.length && !put.length) return plain();
   const n = put.filter(r => r.k === 'it'), del = ids.length > 0, tcs = put.filter(r => r.k === 'tc').map(c => `「${c.name}」`).join(''), what = del ? names.join('') : tcs ? tcs + (n.length ? `と中の${n.length}件` : '') : some(n.map(i => i.name));
   let yes = false; render(); // 後ろの画面にも、消した・足した結果を出しておく
-  sheet(`${t.name}にも反映しますか？`, close => [h('p', null, del ? `${t.name}のリストからも、${what}を消しますか？` : `${t.name}のリストにも、${what}を足しますか？`), dup.slice(0, 3).map(x => h('p', null, x)), only.length ? h('p', null, `この旅行だけに足した${some(only)}も消えます。`) : '',
+  sheet(`${t.name}にも反映しますか？`, close => [h('p', null, del ? `${t.name}のリストからも、${what}を消しますか？` : `${t.name}のリストにも、${what}を足しますか？`), dup.slice(0, 3).map(x => h('p', null, x)), only.length ? h('p', null, `この旅行だけに足した${some(only)}も消えます。`) : '', own.length ? h('p', null, `${some(own)}は、${t.name}に直接足した物です。`) : '',
     h('div', { class: 'pair' }, h('button', { class: 'btn', onclick: close }, '初期リストだけ'), h('button', { class: 'btn main', onclick: () => { yes = true; close(); } }, del ? `${t.name}からも消す` : `${t.name}にも足す`))]).addEventListener('close', () => {
     if (!yes) plain();
     else {
@@ -225,24 +225,24 @@ function render() {
   else body = vHome();
   shownNeed = needLogin();
   if (!same) typed.clear(); else document.querySelectorAll('[data-add]').forEach(e => { e.value ? typed.set(e.dataset.add, e.value) : typed.delete(e.dataset.add); }); // 足す前の書きかけは、たたんでも残す
-  const dets = () => [...document.querySelectorAll('#app details')], opened = same ? dets().map(d => d.open) : []; // 開いてある欄は、描き直しても開いたままにする
+  const dets = () => [...document.querySelectorAll('#app details')], detKey = d => d.dataset.k || d.querySelector('summary').textContent.replace(/\d+/g, ''), opened = new Set(same ? dets().filter(d => d.open).map(detKey) : []); // 開いてある欄は、描き直しても開いたままにする
   const hi = () => { const e = $('.syncw'); return e ? e.offsetHeight + 12 : 0; }, was = hi();
   const warn = needLogin() && !['new', 'edit', 'settings'].includes(p) ? h('button', { class: 'syncw', onclick: login }, '同期が止まっています。「同期する」を押してね') : '';
   const unsaved = S.stuck() ? h('button', { class: 'syncw', onclick: () => S.flush() }, 'この端末に保存できていない変更があります。閉じずに、ここを押してください') : '';
   $('#app').replaceChildren(h('h1', { class: 'big' }, big), unsaved, warn, ...[body].flat(3).filter(Boolean)); if (view.q != null) filter();
   typed.forEach((v, k) => { const e = [...document.querySelectorAll('[data-add]')].find(x => x.dataset.add === k); if (e) e.value = v; });
-  if (dets().length === opened.length) dets().forEach((d, i) => { if (opened[i]) d.open = true; });
+  dets().forEach(d => { if (opened.has(detKey(d))) d.open = true; });
   showWx(); // 天気の高さが決まってから位置を合わせる。あとから入ると、そのぶん画面がずれる
   scrollTo(0, same ? y + (y > 46 ? hi() - was : 0) : 0); onScroll();
 }
 
 // アイコンの右上に、いちばん近い旅行の「日本で用意」の残りを出す。旅行が終われば消える。
 // iPhoneはホーム画面に置いたアプリだけで、通知の許可がいる。数が変わるのはアプリを開いているあいだ
-const isIOS = /iPhone|iPad/.test(navigator.userAgent);
+const isIOS = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPadはMacと名乗ることがある
 let badge = null;
 function drawBadge() {
   if (!navigator.setAppBadge) return;
-  if (!isIOS) { if (badge == null) { badge = 0; navigator.clearAppBadge().catch(() => {}); } return; } // 数字はiPhoneだけ。PCでは、前に付いた数字も消す
+  if (!isIOS) { if (badge == null) { badge = 0; navigator.clearAppBadge().catch(() => {}); } return; } // 数字はiPhone・iPadだけ。PCでは、前に付いた数字も消す
   const t = nearTrip(), [d, n] = t ? progress(t) : [0, 0];
   if (badge === n - d) return;
   badge = n - d; navigator.setAppBadge(badge).catch(() => { badge = null; });
@@ -697,7 +697,7 @@ function vPack(t) {
       h('p', null, `約${L1(o.used)}L ／ きれいに入る量 ${L1(o.cap)}L`, h('br'), `カバンごと約${kg(o.g)}kg`, b.limit ? (o.g > b.limit * 1000 ? h('span', { class: 'err' }, `（上限${b.limit}kgを超えます）`) : `（上限${b.limit}kgまで あと${kg(b.limit * 1000 - o.g)}kg）`) : ''),
       bank.length ? h('p', { class: 'err' }, `${bank.map(r => r.i.name).join('・')}は預けられません。機内に持ち込むカバンへ移してください。`) : '',
       b.kind === 'c' && big > 158 ? h('p', { class: 'note' }, `拡張すると三辺合計が約${big}cmになりそうです。158cmまでの航空会社が多いので、帰りに広げる前に確かめてください。`) : '',
-      h('details', null, h('summary', null, `中身 ${o.rows.length}件`), h('div', null, o.rows.sort((x, y) => y.v - x.v).map(r => h('button', { class: 'inrow', onclick: () => itemSheet(r.i, t) }, h('span', null, r.i.name + (r.packed > 1 ? ` ×${r.packed}` : '')), h('small', null, `${r.e.known ? '' : '？'}${L1(r.v)}L・${Math.round(r.g)}g`))))));
+      h('details', { 'data-k': 'bag-' + b.id }, h('summary', null, `中身 ${o.rows.length}件`), h('div', null, o.rows.sort((x, y) => y.v - x.v).map(r => h('button', { class: 'inrow', onclick: () => itemSheet(r.i, t) }, h('span', null, r.i.name + (r.packed > 1 ? ` ×${r.packed}` : '')), h('small', null, `${r.e.known ? '' : '？'}${L1(r.v)}L・${Math.round(r.g)}g`))))));
   };
   return [head,
     h('section', { class: 'card pad verdict ' + v.level, role: 'status' }, h('h2', null, headline(v, p)), h('p', null, `お土産に使える空きは 約${L1(v.free)}L`, v.kg != null ? `、重さはあと約${v.kg.toFixed(1)}kg` : '', '。', v.extra ? `カバンを拡張すれば、さらに約${L1(v.extra)}L。` : ''), h('small', null, 'カバンの容量の85%を「きれいに入る量」とした見積もりです。')),
