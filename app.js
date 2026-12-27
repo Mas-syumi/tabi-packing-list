@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import * as Y from './sync.js';
 import * as N from './net.js';
-import { SEED_BAGS, OLD_BAG_NAMES, packrRecords, defaults } from './seeds.js';
+import { SEED_BAGS, OLD_BAG_NAMES, packrRecords, dropRecords, defaults } from './seeds.js';
 import * as K from './pack.js';
 import { tripDays, diffDays, todayIso, addDays, calcQty, itemQty, withQty, ruleText, distanceKm, parseItems } from './logic.js';
 
@@ -276,8 +276,8 @@ function vForm(trip, id) {
     trip ? h('p', { class: 'note' }, 'カテゴリを外すと、この旅行のその持ち物も消えます。') : '',
     h('div', { class: 'stick' }, save)];
 }
-function placeInput(name, sub, on, label = '目的地') {
-  const list = h('div', { class: 'sug' }), info = h('small', null, sub), inp = h('input', { type: 'text', value: name, placeholder: 'どこに行きますか？', autocomplete: 'off', enterkeyhint: 'search' });
+function placeInput(name, sub, on, label = '目的地', hint = 'どこに行きますか？') {
+  const list = h('div', { class: 'sug' }), info = h('small', null, sub), inp = h('input', { type: 'text', value: name, placeholder: hint, autocomplete: 'off', enterkeyhint: 'search' });
   let t, ac;
   inp.oninput = () => {
     clearTimeout(t); ac?.abort(); const q = inp.value.trim(); info.textContent = ''; list.replaceChildren();
@@ -660,14 +660,16 @@ function vSettings() {
   bar('設定', '');
   const ver = h('p', { class: 'note' }); globalThis.caches?.keys().then(ks => { const v = ks.filter(k => k.startsWith('tabi-packing-list-')).pop(); if (v) ver.textContent = 'アプリの版：' + v.split('-').pop(); }).catch(() => {});
   const s = settings(), last = Y.lastSync(), washBox = h('span'), dw = () => washBox.replaceChildren(...(settings().wash ? [stepper(settings().wash, 1, v => setSettings({ wash: v }), '用意する日数'), ' 日分を用意'] : [])); dw();
-  return [h('section', { class: 'card pad' }, h('h3', null, '端末間の同期'),
-    !Y.configured() ? h('p', null, 'Googleドライブとつなぐ準備がまだです。手順はREADME.mdにあります。それまでは下のバックアップファイルで移せます。')
-      : [h('p', null, Y.linked() ? `最後の同期：${last ? new Date(last).toLocaleString('ja-JP', { dateStyle: 'short', timeStyle: 'short' }) : 'まだ'}${Y.dirty() ? '（未同期の変更あり）' : ''}` : '自分のGoogleドライブに置いたファイル1つで、スマホとPCのデータをそろえます。このアプリが作ったファイル以外は見えません。'), syncErr ? h('p', { class: 'err' }, syncErr) : '',
-        h('button', { class: 'btn main wide', onclick: () => (Y.ready() ? doSync(true) : Y.login()) }, Y.linked() ? '今すぐ同期' : 'Googleドライブとつなぐ'), Y.linked() ? h('button', { class: 'btn wide', onclick: () => { Y.unlink(); render(); toast('この端末の同期をやめました。データは残っています'); } }, 'この端末の同期をやめる') : '']),
-  h('section', { class: 'card pad' }, h('h3', null, '自分ルール'), h('div', { class: 'field' }, h('span', null, '新しい旅行での洗濯'), h('div', { class: 'row' }, seg([[0, 'しない'], [1, 'する']], s.wash ? 1 : 0, v => { setSettings({ wash: v ? 4 : 0 }); dw(); }), washBox)), h('p', { class: 'note' }, '旅行ごとに変えられます。項目ごとの「◯日に1つ」と、最初から「洗濯するもの」に選んでおくかは、初期リストで決めます。')),
-  h('section', { class: 'card pad' }, h('h3', null, 'カバン'), h('button', { class: 'btn wide', onclick: () => go('bags') }, 'カバンを登録・直す')),
-  h('section', { class: 'card pad' }, h('h3', null, '出発地'), placeInput(s.home?.name || '', '', p => { if (p.lat != null) setSettings({ home: { name: p.name, lat: p.lat, lon: p.lon } }); else if (!p.name) setSettings({ home: null }); }, '旅行先までの距離の計算に使います')),
-  h('section', { class: 'card pad' }, h('h3', null, 'バックアップ'), h('button', { class: 'btn wide', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([Y.dump()], { type: 'application/json' })), download: `旅のパッキングリスト-${todayIso()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); } }, 'ファイルに保存'), h('button', { class: 'btn wide', onclick: importFile }, 'ファイルから取り込む'), h('p', { class: 'note' }, '取り込みは今のデータに合流します。同じ項目は新しいほうが残ります。')),
+  const when = last ? new Date(last).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'まだ', btn = (x, f, k = '') => h('button', { class: 'btn wide ' + k, onclick: f }, x);
+  const link = !Y.configured() ? h('p', null, 'Googleドライブとつなぐ準備がまだです。手順はREADME.mdにあります。それまでは下のバックアップで移せます。')
+    : !Y.linked() ? [h('p', null, '自分のGoogleドライブに置いたファイル1つで、スマホとPCのデータをそろえます。このアプリが作ったファイル以外は見えません。'), btn('Googleドライブとつなぐ', () => Y.login(), 'main')]
+      : [Y.ready() || !navigator.onLine ? h('p', null, navigator.onLine ? `自動で同期しています（最後：${when}）` : `オフラインです。つながったら同期します（最後：${when}）`) : [h('p', null, `Googleのログインが切れたので、同期が止まっています（最後：${when}）`), btn('ログインして同期を再開', () => Y.login(), 'main')], syncErr ? h('p', { class: 'err' }, syncErr) : '',
+        h('details', null, h('summary', null, '同期の操作'), Y.ready() ? btn('今すぐ同期', () => doSync(true)) : '', btn('この端末の同期をやめる', () => { Y.unlink(); render(); toast('この端末の同期をやめました。データは残っています'); }))];
+  return [h('section', { class: 'card pad set' }, h('h3', null, '同期'), link),
+  h('section', { class: 'card pad set' }, h('h3', null, '新しい旅行のとき'), h('div', { class: 'field' }, h('span', null, '洗濯'), h('div', { class: 'row' }, seg([[0, 'しない'], [1, 'する']], s.wash ? 1 : 0, v => { setSettings({ wash: v ? 4 : 0 }); dw(); }), washBox)),
+    placeInput(s.home?.name || '', '', p => { if (p.lat != null) setSettings({ home: { name: p.name, lat: p.lat, lon: p.lon } }); else if (!p.name) setSettings({ home: null }); }, '出発地（旅行先までの距離に使います）', '例：東京')),
+  h('section', { class: 'card rows1' }, h('button', { class: 'setrow', onclick: () => go('bags') }, 'カバンの登録・変更', h('span', null, '›')), h('button', { class: 'setrow', onclick: () => go('master') }, 'リストのカスタマイズ', h('span', null, '›'))),
+  h('details', { class: 'card pad set' }, h('summary', null, 'バックアップ'), btn('ファイルに保存', () => { const a = h('a', { href: URL.createObjectURL(new Blob([Y.dump()], { type: 'application/json' })), download: `旅のパッキングリスト-${todayIso()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }), btn('ファイルから取り込む', importFile), h('p', { class: 'note' }, '取り込みは今のデータに合流します。同じ項目は新しいほうが残ります。')),
   h('p', { class: 'note' }, '天気：Open-Meteo（CC BY 4.0）　地名と写真：Wikipedia / Wikimedia Commons'), ver];
 }
 
@@ -689,6 +691,7 @@ function watchVersion() {
   try { await S.openStore(); } catch { $('#app').textContent = 'この端末に保存できないため開けません。プライベートブラウズを切って開き直してください。'; return; }
   S.hooks({ error: () => toast('保存できませんでした。端末の空き容量を確かめてください'), change: () => { Y.markDirty(); later(); } });
   addPackr();
+  const drop = dropRecords(S.recs); if (drop.length) { S.accept(drop); Y.markDirty(); }
   SEED_BAGS.forEach((b, i) => { const r = S.get('bag-seed-' + i); if (r?.name === OLD_BAG_NAMES[i]) S.patch(r.id, { name: b.name }); });
   addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); view.sort = false; view.q = null; if (!location.hash.startsWith('#trip')) view.tab = 'home'; render(); });
   addEventListener('scroll', onScroll, { passive: true });

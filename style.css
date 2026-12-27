@@ -81,3 +81,4 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weig
 .stick{position:sticky;bottom:0;background:#fff;padding:10px 0}
 .days{padding:7px 6px}.day{gap:0;font-size:.76rem;line-height:1.3}.day div{min-height:26px;gap:4px}.day i{font-size:1.2rem;line-height:1.2}.day strong{font-size:.95rem}.day small{font-size:.68rem;line-height:1.15}
 .dock{padding:8px 0 calc(6px + env(safe-area-inset-bottom))}.dock button{min-height:44px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 8px;font-size:.92rem;white-space:nowrap}.dock small{display:inline;font-weight:400}
+.set .btn{margin-top:8px}.set>details>summary{font-weight:400;color:var(--sub);font-size:.88rem}.setrow{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:50px;padding:0 16px;text-align:left}.setrow+.setrow{border-top:1px solid var(--line)}

@@ -42,3 +42,13 @@ test('2台とも初期リストのままなら、選んだ跡のあるほうに�
   assert.deepEqual(mergeRecs(m([live, off]), [gone, on]), { take: [], ahead: true });
   assert.deepEqual(mergeRecs(m([live, off]), [live, off]), { take: [], ahead: false });
 });
+
+test('使わないカテゴリは中の項目ごと消え、戻したものは消えない', async () => {
+  const { defaults: D, dropRecords } = await import('../seeds.js'), m = D();
+  const run = () => { const d = dropRecords(m); d.forEach(r => m.set(r.id, r)); return d; };
+  const n = () => [...m.values()].filter(r => r.k === 'cat' && !r.del).length;
+  assert.equal(n(), 29); assert.ok(run().length > 14); assert.equal(n(), 15); assert.equal(run().length, 0);
+  assert.ok([...m.values()].filter(r => r.k === 'tpl' && !r.del && !r.local).every(r => !m.get(r.cat).del));
+  D().forEach(r => { if (r.id === 'cat-baby' || r.cat === 'cat-baby') m.set(r.id, { ...r, u: Date.now() + 1e6 }); });
+  assert.equal(run().length, 0); assert.equal(n(), 16);
+});

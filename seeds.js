@@ -98,3 +98,9 @@ export function defaults() {
   packrRecords(m).forEach(r => m.set(r.id, r));
   return m;
 }
+// 使わないと決めたカテゴリ（2026-12-27）。DROP_AT より前の記録だけを消すので、「消したカテゴリを戻す」で戻したものはそのまま残る
+const DROP = ['camp', 'cruise', 'second', 'bike', 'ship', 'beach', 'pool', 'winter', 'golf', 'cycle', 'gym', 'hike', 'fes', 'baby'].map(k => 'cat-' + k), DROP_AT = 1798345775444;
+export function dropRecords(recs) {
+  const cats = new Set(DROP.filter(id => { const c = recs.get(id); return c && !c.del && c.u < DROP_AT; }));
+  return [...recs.values()].filter(r => !r.del && (cats.has(r.id) || (r.k === 'tpl' && !r.local && cats.has(r.cat)))).map(r => ({ id: r.id, k: r.k, del: 1, u: Math.max(DROP_AT, r.u + 1) }));
+}
