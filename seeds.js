@@ -101,6 +101,7 @@ export function defaults() {
   splitRecords(m, true).forEach(r => r.k !== 'mark' && m.set(r.id, { ...r, u: 1 }));
   reviseRecords(m, true).forEach(r => r.k !== 'mark' && m.set(r.id, { ...r, u: 1 }));
   orderRecords(m, true).forEach(r => r.k !== 'mark' && m.set(r.id, { ...r, u: 1 }));
+  localRecords(m, true).forEach(r => r.k !== 'mark' && m.set(r.id, { ...r, u: 1 }));
   return m;
 }
 // 分かりにくい名前を直す。ホテルの「予約」は予約確認書のこと
@@ -150,7 +151,7 @@ export function reviseRecords(recs, first = [...recs.values()].some(r => r.k ===
     const [name, ...old] = x.split('<'), cat = 'cat-' + key;
     const names = [[key, name], ...old.map(n => (n[0] === '@' ? n.slice(1).split(':') : [key, n]))], hit = names.map(([k, n]) => pool.find(r => !used.has(r.id) && r.cat === 'cat-' + k && r.name === n)).find(Boolean);
     const r = { ...(hit || { id: `tpl-${key}-r${i}`, k: 'tpl', rule: name === 'キャミソール' ? D(1, 1) : 1 }), cat, name, off: 0, o: i + 1 };
-    if (!hit && recs.has(r.id)) return;
+    if (!hit && (recs.has(r.id) || live.some(q => q.k === 'tpl' && q.local && q.name === name))) return; // 現地で買うものにもうあれば足さない
     used.set(r.id, r); from.set(r.id, names); added.push(r); put(r);
   });
   // 自分で足した初期リストの項目（番号の付き方が違う）には触らない
@@ -210,6 +211,23 @@ export function downRecords(recs) {
   if (recs.has('seed-down-1') || !all.some(r => r.k === 'trip')) return [];
   return [{ id: 'seed-down-1', k: 'mark', u: DOWN_AT }, ...all.filter(r => (r.k === 'it' || r.k === 'tpl') && r.name === '厚手のコート').map(r => ({ ...r, name: 'ダウンジャケット', u: Math.max(DOWN_AT, r.u + 1) })),
     ...all.filter(r => (r.k === 'it' || r.k === 'tpl') && r.name === '頭痛薬' && all.some(x => x.k === r.k && x.trip === r.trip && x.name === '常備薬')).map(r => ({ id: r.id, k: r.k, del: 1, u: Math.max(DOWN_AT, r.u + 1) }))];
+}
+// 今の旅の電車とバスから、見直しで「いらない」と決めたものを外す。一度だけ（飛行機の耳せんは残す）
+const RIDE_AT = 1798351288713;
+export function rideRecords(recs) {
+  if (recs.has('seed-ride-1') || !recs.has(TUNE_TRIP)) return [];
+  const no = { [TUNE_TRIP + ':cat-train']: ['本', '水筒'], [TUNE_TRIP + ':cat-bus']: ['耳せん'] };
+  return [{ id: 'seed-ride-1', k: 'mark', u: RIDE_AT }, ...[...recs.values()].filter(r => r.k === 'it' && !r.del && no[r.tc]?.includes(r.name)).map(r => ({ id: r.id, k: r.k, del: 1, u: Math.max(RIDE_AT, r.u + 1) }))];
+}
+// シャンプー類は現地で買うのを基本にする（初期リストも旅行も）。一度だけ。もう用意した（チェック済みの）ものは動かさない
+const LOCAL_AT = 1798351406405;
+export function localRecords(recs, first = [...recs.values()].some(r => r.k === 'trip' && !r.del)) {
+  if (!first || recs.has('seed-local-1')) return [];
+  const all = [...recs.values()].filter(r => !r.del && (r.k === 'tpl' || r.k === 'it')), out = [{ id: 'seed-local-1', k: 'mark', u: LOCAL_AT }], end = {}, key = r => r.trip || '';
+  for (const r of all) if (r.local) end[key(r)] = Math.max(end[key(r)] || 0, r.o || 0);
+  for (const name of ['シャンプー', 'コンディショナー', 'ボディソープ']) for (const r of all) if (r.name === name && !r.local && !r.done && (r.cat || r.tc.split(':')[1]) === 'cat-toilet')
+    out.push({ ...r, local: 1, [r.k === 'tpl' ? 'cat' : 'tc']: '', o: end[key(r)] = (end[key(r)] || 0) + 1, u: Math.max(LOCAL_AT, r.u + 1) });
+  return out;
 }
 // 使わないと決めたカテゴリ（2026-12-27）。DROP_AT より前の記録だけを消すので、「消したカテゴリを戻す」で戻したものはそのまま残る
 const DROP = ['camp', 'cruise', 'second', 'bike', 'ship', 'beach', 'pool', 'winter', 'golf', 'cycle', 'gym', 'hike', 'fes', 'baby'].map(k => 'cat-' + k), DROP_AT = 1798345775444;

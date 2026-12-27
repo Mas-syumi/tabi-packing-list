@@ -122,3 +122,9 @@ test('頭痛薬は常備薬にまとめる（常備薬がない旅行では残�
   const r = new Map([['t', 'trip'], ['a', 'it', 't', '頭痛薬'], ['b', 'it', 't', '常備薬'], ['c', 'it', 's', '頭痛薬']].map(([id, k, trip, name]) => [id, { id, k, trip, name, u: 5 }]));
   downRecords(r).forEach(x => r.set(x.id, x)); assert.deepEqual([...r.values()].filter(x => x.k === 'it' && !x.del).map(x => x.id), ['b', 'c']);
 });
+test('シャンプー類は初期リストも旅行も現地で買うものへ移り、用意済みは動かない', async () => {
+  const { defaults: D, localRecords } = await import('../seeds.js'), loc = m => [...m.values()].filter(r => !r.del && r.local).sort((a, b) => a.o - b.o).map(r => r.name);
+  assert.deepEqual(loc(D()), ['洗剤', '薬を飲む用の水', 'シャンプー', 'コンディショナー', 'ボディソープ']);
+  const it = (id, name, done, local = 0) => ({ id, k: 'it', trip: 't', tc: local ? '' : 't:cat-toilet', name, done, local, o: 1, u: 5 }), r = new Map([{ id: 't', k: 'trip', u: 5 }, it('a', 'シャンプー', 0), it('b', 'ボディソープ', 1), it('c', '洗剤', 0, 1)].map(x => [x.id, x]));
+  localRecords(r).forEach(x => r.set(x.id, x)); assert.deepEqual(loc(r), ['洗剤', 'シャンプー']); assert.equal(r.get('a').tc, ''); assert.equal(localRecords(r).length, 0);
+});

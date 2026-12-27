@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import * as Y from './sync.js';
 import * as N from './net.js';
-import { SEED_BAGS, OLD_BAG_NAMES, packrRecords, dropRecords, tuneRecords, nameRecords, splitRecords, reviseRecords, tidyRecords, orderRecords, trimRecords, wearRecords, downRecords, defaults } from './seeds.js';
+import { SEED_BAGS, OLD_BAG_NAMES, packrRecords, dropRecords, tuneRecords, nameRecords, splitRecords, reviseRecords, tidyRecords, orderRecords, trimRecords, wearRecords, downRecords, rideRecords, localRecords, defaults } from './seeds.js';
 import * as K from './pack.js';
 import { tripDays, diffDays, todayIso, addDays, calcQty, itemQty, withQty, ruleText, distanceKm, parseItems, readLink, linkChanges } from './logic.js';
 
@@ -166,6 +166,7 @@ function syncBtn() {
   return h('button', { class: 'syncb' + (st === '同期済み' ? ' ok' : needLogin() || st === '再同期' ? ' bad' : ''), onclick: () => (Y.ready() ? doSync(true) : navigator.onLine ? Y.login() : toast('つながったら同期できます。変更は端末に残っています')) }, st);
 }
 function render() {
+  drawBadge();
   if (dragging) return; // 運んでいる途中は描き直さない（離したときに描き直す）
   if (swiping) { lateDraw = true; return; }
   if (document.querySelector('dialog[open]')) return;
@@ -184,6 +185,26 @@ function render() {
   const warn = needLogin() && !['new', 'edit', 'settings'].includes(p) ? h('button', { class: 'syncw', onclick: () => Y.login() }, '同期が止まっています。「同期する」を押してね') : '';
   $('#app').replaceChildren(h('h1', { class: 'big' }, big), warn, ...[body].flat(3).filter(Boolean)); if (view.q) filter();
   scrollTo(0, same ? y + (y > 46 ? hi() - was : 0) : 0); onScroll();
+}
+
+// アイコンの右上に、いちばん近い旅行の「日本で用意」の残りを出す。旅行が終われば消える。
+// iPhoneはホーム画面に置いたアプリだけで、通知の許可がいる。数が変わるのはアプリを開いているあいだ
+const isIOS = /iPhone|iPad/.test(navigator.userAgent);
+let badge = null;
+function drawBadge() {
+  if (!navigator.setAppBadge) return;
+  const now = todayIso(), t = S.all('trip', x => x.end >= now).sort((a, b) => (a.start < b.start ? -1 : 1))[0], [d, n] = t ? progress(t) : [0, 0];
+  if (badge === n - d) return;
+  badge = n - d; navigator.setAppBadge(badge).catch(() => { badge = null; });
+}
+function badgeBox() {
+  if (!isIOS) return '';
+  const st = !navigator.setAppBadge || !window.Notification ? 'no' : Notification.permission;
+  return h('section', { class: 'card pad set' }, h('h3', null, 'アイコンの数字'),
+    st === 'no' ? h('p', null, 'Safariの共有ボタンから「ホーム画面に追加」し、そのアイコンから開くと、残りの数を出せます。')
+      : st === 'granted' ? h('p', null, 'まだ用意していない物の数を、アイコンに出しています。')
+        : st === 'denied' ? h('p', null, 'iPhoneの「設定」→「通知」→「旅のパッキング」で通知を許可すると、残りの数が出ます。')
+          : h('button', { class: 'btn wide main', onclick: async () => { await Notification.requestPermission(); badge = null; drawBadge(); render(); } }, '残りの数をアイコンに出す'));
 }
 
 // 見ている持ち物の位置を動かさずに描き直す
@@ -711,6 +732,7 @@ function vSettings() {
   return [h('section', { class: 'card pad set' }, h('h3', null, '同期'), link),
   h('section', { class: 'card pad set' }, h('h3', null, '新しい旅行のとき'), h('div', { class: 'field' }, h('span', null, '洗濯'), h('div', { class: 'row' }, seg([[0, 'しない'], [1, 'する']], s.wash ? 1 : 0, v => { setSettings({ wash: v ? 4 : 0 }); dw(); }), washBox)),
     placeInput(s.home?.name || '', '', p => setSettings({ home: homeRec(p) }), '出発地', '例：東京', '候補を選ぶと、旅行先までの距離が出ます')),
+  badgeBox(),
   h('section', { class: 'card rows1' }, h('button', { class: 'setrow', onclick: () => go('bags') }, 'カバンの登録・変更', h('span', null, '›'))),
   h('details', { class: 'card pad set' }, h('summary', null, 'バックアップ'), btn('ファイルに保存', () => { const a = h('a', { href: URL.createObjectURL(new Blob([Y.dump()], { type: 'application/json' })), download: `旅のパッキングリスト-${todayIso()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }), btn('ファイルから取り込む', importFile), h('p', { class: 'note' }, '取り込みは今のデータに合流します。同じ項目は新しいほうが残ります。')),
   h('p', { class: 'note' }, '天気：Open-Meteo（CC BY 4.0）　地名と写真：Wikipedia / Wikimedia Commons'), ver];
@@ -732,9 +754,9 @@ function watchVersion() {
 (async () => {
   const back = Y.receive();
   try { await S.openStore(); } catch { $('#app').textContent = 'この端末に保存できないため開けません。プライベートブラウズを切って開き直してください。'; return; }
-  S.hooks({ error: () => toast('保存できませんでした。端末の空き容量を確かめてください'), change: () => { Y.markDirty(); later(); } });
+  S.hooks({ error: () => toast('保存できませんでした。端末の空き容量を確かめてください'), change: () => { Y.markDirty(); later(); drawBadge(); } });
   addPackr();
-  for (const f of [dropRecords, tuneRecords, nameRecords, splitRecords, reviseRecords, tidyRecords, orderRecords, trimRecords, wearRecords, downRecords]) { const l = f(S.recs); if (l.length) { S.accept(l); Y.markDirty(); } }
+  for (const f of [dropRecords, tuneRecords, nameRecords, splitRecords, reviseRecords, tidyRecords, orderRecords, trimRecords, wearRecords, downRecords, rideRecords, localRecords]) { const l = f(S.recs); if (l.length) { S.accept(l); Y.markDirty(); } }
   SEED_BAGS.forEach((b, i) => { const r = S.get('bag-seed-' + i); if (r?.name === OLD_BAG_NAMES[i]) S.patch(r.id, { name: b.name }); });
   addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); view.q = null; view.qty = null; if (!location.hash.startsWith('#trip')) view.tab = 'home'; render(); openLink(); });
   // iPhoneは何もない所のタップで click が来ないので、触れた時点で閉じる。名前に触れたときは閉じるだけにして、編集は開かない
