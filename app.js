@@ -193,6 +193,7 @@ function render() {
   const unsaved = S.stuck() ? h('button', { class: 'syncw', onclick: () => S.flush() }, 'この端末に保存できていない変更があります。閉じずに、ここを押してください') : '';
   $('#app').replaceChildren(h('h1', { class: 'big' }, big), unsaved, warn, ...[body].flat(3).filter(Boolean)); if (view.q) filter();
   typed.forEach(([k, v]) => { const e = [...document.querySelectorAll('[data-add]')].find(x => x.dataset.add === k); if (e) e.value = v; });
+  showWx(); // 天気の高さが決まってから位置を合わせる。あとから入ると、そのぶん画面がずれる
   scrollTo(0, same ? y + (y > 46 ? hi() - was : 0) : 0); onScroll();
 }
 
@@ -397,6 +398,7 @@ async function loadWx(t) {
   catch { wx[t.id] = { ...keep, key: keep?.key || '', at: 0, err: 1 }; setTimeout(() => { if (wx[t.id]?.err) delete wx[t.id].err; }, 6e4); }
   drawWx(t);
 }
+function showWx() { const el = $('#wx'); if (!el) return; const t = S.get(el.dataset.id); drawWx(t); if (t.lat != null && t.end >= todayIso()) loadWx(t); }
 function drawWx(t) {
   const el = $('#wx'); if (!el || el.dataset.id !== t.id) return;
   const c = wx[t.id], key = [t.lat, t.lon, t.start, t.end].join();
@@ -780,9 +782,8 @@ function watchVersion() {
   addEventListener('click', e => { if (Date.now() - shutAt < 700 && e.target.closest?.('.item .nm')) { e.stopPropagation(); e.preventDefault(); } shutAt = 0; }, true);
   addEventListener('scroll', onScroll, { passive: true });
   setInterval(() => { if (shownNeed !== needLogin() && !busyTyping() && !document.querySelector('dialog[open]')) still(); }, 15000); // 開いたままログインが切れたときにも知らせる
-  addEventListener('online', () => { wx = {}; doSync(); if (!busyTyping()) render(); }); addEventListener('offline', () => { if (!busyTyping()) render(); });
+  addEventListener('online', () => { for (const k in wx) if (!wx[k].days) delete wx[k]; doSync(); if (!busyTyping()) render(); }); addEventListener('offline', () => { if (!busyTyping()) render(); });
   document.addEventListener('visibilitychange', async () => { if (document.hidden) return; await S.reload().catch(() => {}); if (!busyTyping()) render(); if (Date.now() - Y.lastSync() > 6e4) doSync(); });
-  new MutationObserver(() => { const el = $('#wx'); if (el && !el.dataset.on) { el.dataset.on = 1; const t = S.get(el.dataset.id); drawWx(t); if (t.lat != null && t.end >= todayIso()) loadWx(t); } }).observe($('#app'), { childList: true });
   render(); openLink();
   if (back && back !== 'ok') toast(back === 'access_denied' ? 'Googleドライブとつなぐのをやめました' : 'Googleのログインを確認できませんでした。もう一度お試しください');
   doSync(back === 'ok').then(() => { if (back === 'ok' && !syncErr && !S.all('trip').length) toast('つながりましたが、旅行のデータがまだありません。使っている端末でも「Googleドライブとつなぐ」を押してください'); });
