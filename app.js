@@ -343,7 +343,7 @@ function vTrip(t) {
     const q = itemQty(i, t); let el;
     el = h('div', { class: 'item' + (i.done ? ' done' : ''), 'data-sort': '', 'data-n': i.name },
       h('button', { class: 'chk', role: 'checkbox', 'aria-checked': String(!!i.done), 'aria-label': i.name, 'data-chk': i.id, onclick: () => { S.patch(i.id, { done: i.done ? 0 : 1 }); render(); document.querySelector(`[data-chk="${i.id}"]`)?.focus({ preventScroll: true }); } }, h('span', null, '✓')),
-      h('button', { class: 'nm', onclick: () => itemSheet(i, t) }, h('span', null, i.name)), view.sort ? grip(() => el, list, n) : h('div', { class: 'qty', role: 'group', 'aria-label': i.name + 'の数' }, qb(i, q, -1), h('output', null, q), qb(i, q, 1)));
+      h('button', { class: 'nm', onclick: () => itemSheet(i, t) }, h('span', null, i.name)), view.sort ? grip(() => el, list, n) : isTodo(i) ? '' : h('div', { class: 'qty', role: 'group', 'aria-label': i.name + 'の数' }, qb(i, q, -1), h('output', null, q), qb(i, q, 1)));
     return hold(el, list, n, full);
   };
   const show = a => (view.left && !view.sort ? a.filter(i => !i.done) : a);
@@ -487,7 +487,9 @@ function pasteSheet(t) {
 /* ---------- カバン ---------- */
 const L1 = x => (x >= 10 ? Math.round(x) : Math.round(x * 10) / 10), kg = g => (g / 1000).toFixed(1);
 const tripBags = t => (t.bags || []).map(S.get).filter(Boolean);
-const tripPlan = t => K.plan(S.all('it', i => i.trip === t.id && !i.local), t, tripBags(t));
+// ToDo は荷物ではないので、カバンの計算にも個数にも入れない
+const isTodo = i => /:cat-todo$/.test(i.tc || '');
+const tripPlan = t => K.plan(S.all('it', i => i.trip === t.id && !i.local && !isTodo(i)), t, tripBags(t));
 const bagSub = b => `${K.KINDS[b.kind]}・${b.vol ? '' : '約'}${L1(K.litres(b))}L`;
 const bagChip = (b, set, on) => h('label', { class: 'cat' }, h('input', { type: 'checkbox', checked: set.has(b.id), onchange: e => { e.target.checked ? set.add(b.id) : set.delete(b.id); on?.(); } }), h('span', null, h('i', null, b.icon), h('b', null, b.name), h('small', null, bagSub(b))));
 const numIn = (val, ph, on, step = 'any') => h('input', { type: 'number', inputmode: 'decimal', min: 0, step, value: val || val === 0 ? val : '', placeholder: ph, oninput: e => on(e.target.value === '' ? null : Math.max(0, Number(e.target.value) || 0)) });
@@ -589,7 +591,7 @@ function vMasterCat(id, list) {
   bar(isL ? '現地で買うもの' : `${c.icon} ${c.name}`, 'master', syncBtn(), isL ? '' : h('button', { class: 'syncb ok', onclick: () => catSheet(c) }, '編集'));
   const row = (i, n) => { const el = h('div', { class: 'item' + (i.off ? ' off' : ''), 'data-sort': '' },
     h('button', { class: 'chk', role: 'checkbox', 'aria-checked': String(!i.off), 'aria-label': i.name + 'を有効にする', 'data-chk': i.id, onclick: () => { S.patch(i.id, { off: i.off ? 0 : 1 }); render(); document.querySelector(`[data-chk="${i.id}"]`)?.focus({ preventScroll: true }); } }, h('span', null, '✓')),
-    h('button', { class: 'nm', onclick: () => itemSheet(i) }, h('span', null, i.name), h('small', null, ruleText(i.rule) || '1個')),
+    h('button', { class: 'nm', onclick: () => itemSheet(i) }, h('span', null, i.name), h('small', null, ruleText(i.rule) || (i.cat === 'cat-todo' ? '' : '1個'))),
     h('button', { class: 'delb', 'aria-label': `${i.name}を消す`, onclick: () => { const un = S.remove([i.id]); render(); toast(`「${i.name}」を消しました`, un); } }, '✕'), grip(() => el, list, n)); return hold(el, list, n); };
   const inp = h('input', { type: 'text', placeholder: '持ち物の追加…', 'aria-label': '持ち物の追加', enterkeyhint: 'done', 'data-add': id });
   return [h('section', { class: 'sect' }, h('div', null, list.map(row)), h('form', { class: 'add', onsubmit: e => {

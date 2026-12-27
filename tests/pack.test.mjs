@@ -36,7 +36,10 @@ test('パッカーの持ち物を足しても、消した・直した・自分�
   assert.deepEqual(by('ship'), []); assert.equal(out.find(r => r.id === 'tpl-car-c0').off, 0); assert.ok(!by('bus').includes('耳せん'));
   assert.equal(by('camp').length, 17); assert.equal(by('cruise').length, 10); assert.equal(by('bike').length, 12);
   assert.deepEqual(['winter', 'golf', 'cycle', 'gym', 'dinner'].map(k => by(k).length), [20, 12, 12, 9, 5]);
+  assert.deepEqual(['photo', 'work', 'pool', 'beach', 'hike', 'toilet'].map(k => by(k).length), [8, 7, 5, 10, 10, 4]);
+  assert.deepEqual(['must', 'wear', 'abroad', 'fes', 'todo'].map(k => by(k).length), [2, 3, 1, 12, 14]);
+  assert.ok(out.filter(r => r.cat === 'cat-toilet').every(r => r.off === 1));
   assert.equal(new Set(out.map(r => r.id)).size, out.length);
-  assert.deepEqual(out.filter(r => r.k === 'tpl' && !estimate(r).known).map(r => r.name), []);
+  assert.deepEqual(out.filter(r => r.k === 'tpl' && r.cat !== 'cat-todo' && !estimate(r).known).map(r => r.name), []);
   out.forEach(r => recs.set(r.id, r)); assert.equal(packrRecords(recs).length, 0);
 });
