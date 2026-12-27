@@ -617,6 +617,7 @@ function importFile() {
 }
 function vSettings() {
   bar('設定', '');
+  const ver = h('p', { class: 'note' }); globalThis.caches?.keys().then(ks => { const v = ks.filter(k => k.startsWith('tabi-packing-list-')).pop(); if (v) ver.textContent = 'アプリの版：' + v.split('-').pop(); }).catch(() => {});
   const s = settings(), last = Y.lastSync(), washBox = h('span'), dw = () => washBox.replaceChildren(...(settings().wash ? [stepper(settings().wash, 1, v => setSettings({ wash: v }), '用意する日数'), ' 日分を用意'] : [])); dw();
   return [h('section', { class: 'card pad' }, h('h3', null, '端末間の同期'),
     !Y.configured() ? h('p', null, 'Googleドライブとつなぐ準備がまだです。手順はREADME.mdにあります。それまでは下のバックアップファイルで移せます。')
@@ -626,7 +627,19 @@ function vSettings() {
   h('section', { class: 'card pad' }, h('h3', null, 'カバン'), h('button', { class: 'btn wide', onclick: () => go('bags') }, 'カバンを登録・直す')),
   h('section', { class: 'card pad' }, h('h3', null, '出発地'), placeInput(s.home?.name || '', '', p => { if (p.lat != null) setSettings({ home: { name: p.name, lat: p.lat, lon: p.lon } }); else if (!p.name) setSettings({ home: null }); }, '旅行先までの距離の計算に使います')),
   h('section', { class: 'card pad' }, h('h3', null, 'バックアップ'), h('button', { class: 'btn wide', onclick: () => { const a = h('a', { href: URL.createObjectURL(new Blob([Y.dump()], { type: 'application/json' })), download: `旅のパッキングリスト-${todayIso()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); } }, 'ファイルに保存'), h('button', { class: 'btn wide', onclick: importFile }, 'ファイルから取り込む'), h('p', { class: 'note' }, '取り込みは今のデータに合流します。同じ項目は新しいほうが残ります。')),
-  h('p', { class: 'note' }, '天気：Open-Meteo（CC BY 4.0）　地名と写真：Wikipedia / Wikimedia Commons')];
+  h('p', { class: 'note' }, '天気：Open-Meteo（CC BY 4.0）　地名と写真：Wikipedia / Wikimedia Commons'), ver];
+}
+
+/* ---------- 新しい版 ---------- */
+// iPhoneのホーム画面のアプリは前の画面のまま再開するので、戻ってきたときにも新しい版を見に行く。
+// 切りかわったら読み直す。ただし書きかけや操作の途中は待つ
+const canReload = () => /^#?$|^#(trip|master)/.test(location.hash) && !dragging && !document.querySelector('dialog[open], .show') && !$('#app').textContent.includes('このリストではじめる')
+  && ![...document.querySelectorAll('#app input:not([type=checkbox]), #app textarea')].some(e => e.value !== e.defaultValue);
+function watchVersion() {
+  const sw = navigator.serviceWorker; if (!sw) return;
+  let had = !!sw.controller, timer;
+  sw.addEventListener('controllerchange', () => { if (!had) { had = true; return; } timer ||= setInterval(() => { if (canReload()) { clearInterval(timer); location.reload(); } }, 500); });
+  sw.register('sw.js').then(reg => document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); })).catch(() => {});
 }
 
 /* ---------- 起動 ---------- */
@@ -644,5 +657,5 @@ function vSettings() {
   render();
   if (back && back !== 'ok') toast(back === 'access_denied' ? 'Googleドライブとつなぐのをやめました' : 'Googleのログインを確認できませんでした。もう一度お試しください');
   doSync(back === 'ok');
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  watchVersion();
 })();
