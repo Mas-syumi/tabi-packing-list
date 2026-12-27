@@ -788,17 +788,17 @@ function vSettings() {
   const ver = h('p', { class: 'note' }); offline().then(x => { ver.textContent = x; });
   const s = settings(), last = Y.lastSync(), washBox = h('span'), dw = () => washBox.replaceChildren(...(settings().wash ? [stepper(settings().wash, 1, v => setSettings({ wash: v }), '用意する日数'), ' 日分を用意'] : [])); dw();
   const when = last ? new Date(last).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'まだ', btn = (x, f, k = '') => h('button', { class: 'btn wide ' + k, onclick: f }, x);
+  const bk = () => [btn('バックアップを保存', () => { const a = h('a', { href: URL.createObjectURL(new Blob([Y.dump()], { type: 'application/json' })), download: `旅のパッキングリスト-${todayIso()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }), btn('バックアップを取り込む', importFile), h('p', { class: 'note' }, '今のデータに合流します。消した物は戻りません。')];
   const link = !Y.configured() ? h('p', null, 'Googleドライブとつなぐ準備がまだです。手順はREADME.mdにあります。それまでは下のバックアップで移せます。')
     : !Y.linked() ? [h('p', null, '自分のGoogleドライブに置いたファイル1つで、スマホとPCのデータをそろえます。このアプリが作ったファイル以外は見えません。'), btn('Googleドライブとつなぐ', login, 'main')]
       : [Y.ready() || !navigator.onLine ? h('p', null, navigator.onLine ? `自動で同期しています（最後：${when}）` : `オフラインです。つながったら同期します（最後：${when}）`) : [h('p', null, `Googleのログインが切れたので、同期が止まっています（最後：${when}）`), btn('ログインして同期を再開', login, 'main')], syncErr ? h('p', { class: 'err' }, syncErr) : '',
-        h('details', null, h('summary', null, '同期の操作'), Y.ready() ? btn('今すぐ同期', () => doSync(true)) : '', btn('この端末の同期をやめる', () => { Y.unlink(); render(); toast('この端末の同期をやめました。データは残っています'); }))];
-  return [h('section', { class: 'card pad set' }, h('h3', null, '同期'), link),
+        h('details', null, h('summary', null, '同期の操作'), Y.ready() ? btn('今すぐ同期', () => doSync(true)) : '', bk(), btn('この端末の同期をやめる', () => { Y.unlink(); render(); toast('この端末の同期をやめました。データは残っています'); }))];
+  return [h('section', { class: 'card pad set' }, h('h3', null, '同期'), link, Y.configured() && Y.linked() ? '' : h('details', null, h('summary', null, 'バックアップ'), bk())),
   h('section', { class: 'card pad set' }, h('h3', null, '新しい旅行のとき'), h('div', { class: 'field' }, h('span', null, '洗濯'), h('div', { class: 'row' }, seg([[0, 'しない'], [1, 'する']], s.wash ? 1 : 0, v => { setSettings({ wash: v ? 4 : 0 }); dw(); }), washBox)),
     placeInput(s.home?.name || '', '', p => setSettings({ home: homeRec(p) }), '出発地', '例：東京', '候補を選ぶと、旅行先までの距離が出ます')),
   h('section', { class: 'card pad set' }, h('h3', null, '画面の色'), seg([['', '自動'], ['light', 'ライト'], ['dark', 'ダーク']], window.theme(), v => window.theme(v))),
   badgeBox(),
   h('section', { class: 'card rows1' }, h('button', { class: 'setrow', onclick: () => go('bags') }, 'カバンの登録・変更', h('span', null, '›'))),
-  h('details', { class: 'card pad set' }, h('summary', null, 'バックアップ'), btn('ファイルに保存', () => { const a = h('a', { href: URL.createObjectURL(new Blob([Y.dump()], { type: 'application/json' })), download: `旅のパッキングリスト-${todayIso()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }), btn('ファイルから取り込む', importFile), h('p', { class: 'note' }, '取り込みは今のデータに合流します。同じ項目は新しいほうが残ります。')),
   h('p', { class: 'note' }, '天気：Open-Meteo（CC BY 4.0）　地名と写真：Wikipedia / Wikimedia Commons'), ver];
 }
 
