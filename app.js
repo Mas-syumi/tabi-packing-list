@@ -211,35 +211,26 @@ function vHome() {
       h('button', { class: 'more', 'aria-label': `${t.name}のメニュー`, onclick: () => tripMenu(t) }, '•••'));
   };
   return [
-    h('div', { class: 'pair' }, h('button', { class: 'btn line', onclick: () => go('master') }, '初期リスト'), h('button', { class: 'btn main', onclick: () => { draft = null; go('new'); } }, '⊕ 旅行の追加')),
+    h('div', { class: 'pair' }, h('button', { class: 'btn main', onclick: () => { draft = null; go('new'); } }, '旅行の追加'), h('button', { class: 'btn line', onclick: () => go('master') }, '初期リストの編集')),
     trips.length ? '' : [h('p', { class: 'empty' }, '「旅行の追加」で行き先と日程を入れ、アクティビティを選ぶと、持ち物のリストができます。いらない物は左にスワイプで消せます。'),
       h('section', { class: 'card pad' }, h('h3', null, 'もう別の端末で使っているとき'), Y.configured() ? h('button', { class: 'btn main wide', onclick: () => (Y.ready() ? doSync(true) : Y.login()) }, 'Googleドライブから読み込む') : '', h('button', { class: 'btn wide', onclick: importFile }, 'バックアップファイルから読み込む'))],
     up.length ? [h('h2', { class: 'sec' }, '次の旅行'), h('div', { class: 'grid' }, up.map(card))] : '',
     old.length ? [h('h2', { class: 'sec' }, '前回の旅行'), h('div', { class: 'grid' }, old.map(card))] : ''];
-}
-// この旅行のカテゴリの候補（初期リストで無効のもの）を、まとめて足す
-function addMore(t) {
-  const names = new Set(S.all('it', i => i.trip === t.id && !i.local).map(i => i.name)), out = [];
-  for (const c of S.all('tc', x => x.trip === t.id)) { let o = nextO(S.all('it', i => i.tc === c.id)); for (const x of S.all('tpl', x => x.cat === c.cat && !x.local && x.off)) if (!names.has(x.name)) names.add(x.name), out.push({ ...fromTpl(t.id, c.id, x), o: o++ }); }
-  if (!out.length) return toast('足せる候補はもうありません');
-  S.put(...out); render(); toast(`候補${out.length}件を足しました`, () => { S.remove(out.map(r => r.id)); render(); });
 }
 function tripMenu(t) {
   const here = location.hash === '#trip/' + t.id;
   sheet(t.name, c => {
     const b = (x, f, k = '') => h('button', { class: 'btn wide ' + k, onclick: () => { c(); f(); } }, x);
     return [h('p', { class: 'note' }, [`${mdw(t.start)}〜${mdw(t.end)}`, stay(t), t.wash ? `洗濯して${t.wash}日分` : ''].filter(Boolean).join('・')),
-      here ? [b(view.left ? '全部の持ち物を表示する' : '残りだけ表示する', () => { view.left = !view.left; render(); }), b('まとめて足す', () => pasteSheet(t)), b('候補を全部足す', () => addMore(t))] : '',
-      b('カバンを選ぶ・入るか見る', () => go('pack/' + t.id)), b('コピーして新しい旅行を作る', () => { draft = null; go('new/' + t.id); }), b('行き先・日程・アクティビティを直す', () => { draft = null; go('edit/' + t.id); }),
-      b('写真を選ぶ', () => pickPhoto(t)), S.get('photo-' + t.id)?.file ? h('a', { class: 'note', href: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(S.get('photo-' + t.id).file), target: '_blank', rel: 'noopener' }, '今の写真の出典（Wikimedia Commons）') : '', b('持ち物のチェックを全部外す', () => {
-        const a = S.all('it', i => i.trip === t.id && i.done); if (a.length) S.put(...a.map(i => ({ ...i, done: 0 }))); render(); toast('チェックを外しました', () => a.length && S.put(...a));
-      }),
+      here ? b(view.left ? '全部の持ち物を表示する' : '残りだけ表示する', () => { view.left = !view.left; render(); }) : '',
+      b('旅行を直す', () => { draft = null; go('edit/' + t.id); }),
       b('この旅行を消す', () => {
         const un = S.remove([t.id, ...[...S.recs.values()].filter(r => r.trip === t.id).map(r => r.id)]); go(''); render(); toast(`「${t.name}」を消しました`, un);
       }, 'danger')];
   });
 }
 const savePhoto = (t, data, file = '') => { S.put({ id: 'photo-' + t.id, k: 'photo', trip: t.id, data, file }); render(); };
+const photoRow = t => { const p = S.get('photo-' + t.id); return h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => pickPhoto(t) }, '写真を選ぶ'), p?.file ? h('a', { class: 'note', href: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(p.file), target: '_blank', rel: 'noopener' }, '写真の出典') : ''); };
 function pickPhoto(t) {
   const f = h('input', { type: 'file', accept: 'image/*' });
   f.onchange = async () => { try { if (f.files[0]) savePhoto(t, await N.shrink(f.files[0])); } catch { toast('この写真は読み込めませんでした'); } };
@@ -289,7 +280,7 @@ function vForm(trip, id) {
   if (d.step === 1) { setTimeout(ok); return [h('section', { class: 'plain' },
     place, h('div', { class: 'two' }, field('出発', sD), field('帰る日', eD)), nights,
     h('div', { class: 'field' }, h('span', null, '洗濯'), h('div', { class: 'row' }, seg([[0, 'しない'], [1, 'する']], d.wash ? 1 : 0, v => { d.wash = v ? settings().wash || 4 : 0; drawWash(); }), washN)), washL,
-    !trip && olds.length ? field('もとにするリスト', h('select', { onchange: e => { const keep = draft; go(e.target.value ? 'new/' + e.target.value : 'new'); const b = S.get(e.target.value); if (keep.name) draft = { ...keep, ws: null, from: b?.id || '', key: '#' + (b ? 'new/' + b.id : 'new'), wash: b ? b.wash || 0 : keep.wash, cats: new Set(b ? S.all('tc', x => x.trip === b.id).map(x => x.cat) : S.all('cat', c => c.on).map(c => c.id)) }; } }, h('option', { value: '' }, '初期リスト'), olds.map(t => h('option', { value: t.id, selected: src?.id === t.id }, `${t.name}（${t.start.slice(0, 4)}年${md(t.start)}）のコピー`)))) : ''), h('div', { class: 'stick' }, next)]; }
+    !trip && olds.length ? field('もとにするリスト', h('select', { onchange: e => { const keep = draft; go(e.target.value ? 'new/' + e.target.value : 'new'); const b = S.get(e.target.value); if (keep.name) draft = { ...keep, ws: null, from: b?.id || '', key: '#' + (b ? 'new/' + b.id : 'new'), wash: b ? b.wash || 0 : keep.wash, cats: new Set(b ? S.all('tc', x => x.trip === b.id).map(x => x.cat) : S.all('cat', c => c.on).map(c => c.id)) }; } }, h('option', { value: '' }, '初期リスト'), olds.map(t => h('option', { value: t.id, selected: src?.id === t.id }, `${t.name}（${t.start.slice(0, 4)}年${md(t.start)}）のコピー`)))) : ''), trip ? photoRow(trip) : '', h('div', { class: 'stick' }, next)]; }
   return [groups.map(g => h('section', { class: 'plain' }, h('h2', null, g), h('div', { class: 'cats' }, cats.filter(c => c.g === g).map(c => chip(c.id, c.icon, c.name, count(c) + '件'))))),
     extra.length ? h('section', { class: 'plain' }, h('h2', null, 'この旅行だけのカテゴリ'), h('div', { class: 'cats' }, extra.map(x => chip(x.cat, x.icon, x.name, '')))) : '',
     S.all('bag').length ? h('section', { class: 'plain' }, h('h2', null, '持っていくカバン'), h('div', { class: 'cats one' }, S.all('bag').map(b => bagChip(b, d.bags)))) : '',
@@ -449,7 +440,7 @@ function ruleInput(rule, trip, on) {
   return h('div', { class: 'field' }, h('span', null, '数'), seg([[0, '決まった数'], [1, '日数から計算']], r ? 1 : 0, v => { r = v ? { per: 1, plus: 0, max: 0, wash: 0 } : null; draw(); }), box);
 }
 function itemSheet(i, t) {
-  // t があれば旅行の項目、なければ初期リストの項目
+  // t があれば旅行の項目、なければ初期リストの項目。旅行の側からは初期リストに触らない
   const p = { name: i.name, rule: i.rule, local: i.local ? 1 : 0, q: i.q || 0 }, catKey = t ? 'tc' : 'cat'; p[catKey] = i[catKey] || '';
   const cats = t ? S.all('tc', x => x.trip === t.id) : S.all('cat');
   sheet(t ? '持ち物を直す' : '初期リストの項目を直す', close => {
@@ -457,24 +448,16 @@ function itemSheet(i, t) {
     const manual = h('div'), drawQ = () => manual.replaceChildren(...(t && typeof p.rule === 'object' ? [h('div', { class: 'field' }, h('span', null, 'この旅行だけ数を変える'), h('div', { class: 'row' }, seg([[0, '計算どおり'], [1, '自分で決める']], p.q ? 1 : 0, v => { p.q = v ? calcQty(p.rule, t) : 0; drawQ(); }), p.q ? stepper(p.q, 1, v => { p.q = v; }, '個数') : ''))] : []));
     const rule = ruleInput(p.rule, t, r => { const was = typeof p.rule; p.rule = r; if (typeof r !== 'object') p.q = 0; if (was !== typeof r) drawQ(); }); drawQ();
     const size = sizeInput(i, t, p);
-    const tpl = t && i.src && S.get(i.src), both = h('input', { type: 'checkbox' });
     const save = () => {
       p.name = p.name.trim(); if (!p.name) return toast('名前を入れてください');
       if (!p.local && !p[catKey]) p[catKey] = cats[0]?.id || '';
       const moved = !!p.local !== !!i.local || p[catKey] !== (i[catKey] || '');
       const out = [{ ...i, ...p, o: moved ? nextO(S.all(i.k, x => (!t || x.trip === t.id) && !!x.local === !!p.local && (p.local || x[catKey] === p[catKey]))) : i.o }];
-      if (both.checked) {
-        const cat = p.local ? tpl?.cat || '' : S.get(p.tc)?.cat, ok = p.local || S.get(cat);
-        if (ok) { const id = tpl ? tpl.id : S.uid(); out[0].src = id; out.push({ o: nextO(S.all('tpl', x => x.cat === cat)), ...(tpl || {}), id, k: 'tpl', cat, name: p.name, rule: p.rule, local: p.local, v: p.v, g: p.g }); }
-        else toast('初期リストにないカテゴリなので、この旅行だけに保存しました');
-      }
       S.put(...out); close();
     };
     const del = ids => { const un = S.remove(ids); close(); toast(`「${i.name}」を消しました`, un); };
     return [field('名前', h('input', { type: 'text', value: p.name, oninput: e => { p.name = e.target.value; } })), h('div', { class: 'field' }, h('span', null, 'どこで用意するか'), seg([[0, '日本で用意'], [1, '現地で買う']], p.local, v => { p.local = v; catF.hidden = !!v; })), catF, rule, manual, size,
-      t ? h('label', { class: 'row' }, both, tpl ? '初期リストも同じように直す' : '初期リストにも入れる') : '',
-      h('button', { class: 'btn main wide', onclick: save }, '保存する'), h('button', { class: 'btn danger wide', onclick: () => del([i.id]) }, t ? 'この旅行から消す' : '初期リストから消す'),
-      tpl ? h('button', { class: 'btn danger wide', onclick: () => del([i.id, tpl.id]) }, 'この旅行と初期リストの両方から消す') : ''];
+      h('button', { class: 'btn main wide', onclick: save }, '保存する'), t ? '' : h('button', { class: 'btn danger wide', onclick: () => del([i.id]) }, '初期リストから消す')];
   });
 }
 function addSheet(t) {
@@ -485,22 +468,20 @@ function addSheet(t) {
       for (const c of cats) if (pick.has(c.id)) { const tc = `${t.id}:${c.id}`; out.push({ id: tc, k: 'tc', trip: t.id, cat: c.id, name: c.name, icon: c.icon, o: c.o }); for (const x of tpls(c)) if (!names.has(x.name)) names.add(x.name), out.push(fromTpl(t.id, tc, x)); }
       S.put(...out); close(); render(); toast(`${cats.filter(c => pick.has(c.id)).map(c => c.name).join('・')}を足しました`, () => { S.remove(out.map(r => r.id)); render(); });
     } }, '追加する');
-    return [h('p', { class: 'note' }, '選ぶと、その持ち物がこの旅行のリストに入ります。'),
-      GROUPS.concat([...new Set(cats.map(c => c.g))].filter(g => !GROUPS.includes(g))).filter(g => cats.some(c => c.g === g)).map(g => h('section', { class: 'plain' }, h('h2', null, g), h('div', { class: 'cats' }, cats.filter(c => c.g === g).map(c => h('label', { class: 'cat' }, h('input', { type: 'checkbox', onchange: e => { e.target.checked ? pick.add(c.id) : pick.delete(c.id); save.disabled = !pick.size; save.textContent = pick.size ? `${pick.size}つ追加する` : '追加する'; } }), h('span', null, h('i', null, c.icon), h('b', null, c.name), h('small', null, tpls(c).filter(x => !names.has(x.name)).length + '件'))))))),
-      h('button', { class: 'btn wide', onclick: () => { close(); catSheet(null, t); } }, '一覧にないものを自分で作る'), h('div', { class: 'stick' }, save)];
+    return [GROUPS.concat([...new Set(cats.map(c => c.g))].filter(g => !GROUPS.includes(g))).filter(g => cats.some(c => c.g === g)).map(g => h('section', { class: 'plain' }, h('h2', null, g), h('div', { class: 'cats' }, cats.filter(c => c.g === g).map(c => h('label', { class: 'cat' }, h('input', { type: 'checkbox', onchange: e => { e.target.checked ? pick.add(c.id) : pick.delete(c.id); save.disabled = !pick.size; save.textContent = pick.size ? `${pick.size}つ追加する` : '追加する'; } }), h('span', null, h('i', null, c.icon), h('b', null, c.name), h('small', null, tpls(c).filter(x => !names.has(x.name)).length + '件'))))))),
+      h('button', { class: 'btn wide', onclick: () => { close(); catSheet(null, t); } }, '一覧にないものを自分で作る'), h('button', { class: 'btn wide', onclick: () => { close(); pasteSheet(t); } }, 'Claudeの返事を貼り付けて足す'), h('div', { class: 'stick' }, save)];
   });
 }
 function catSheet(c, trip) {
   const p = { name: c?.name || '', icon: c?.icon || '📦', g: c?.g || '活動/アイテム', on: c?.on || 0 };
   sheet(c ? 'カテゴリを直す' : trip ? '自分で作る' : 'カテゴリを足す', close => {
-    const both = h('input', { type: 'checkbox', checked: true });
     return [h('div', { class: 'two' }, field('名前', h('input', { type: 'text', value: p.name, oninput: e => { p.name = e.target.value; } })), field('絵文字', h('input', { type: 'text', value: p.icon, maxlength: 8, oninput: e => { p.icon = e.target.value; } }))),
-      field('グループ', h('select', { onchange: e => { p.g = e.target.value; } }, GROUPS.map(g => h('option', { value: g, selected: g === p.g }, g)))),
-      trip ? h('label', { class: 'row' }, both, '次の旅行でも選べるようにする') : h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: !!p.on, onchange: e => { p.on = e.target.checked ? 1 : 0; } }), '新しい旅行で最初から選んでおく'),
+      trip ? '' : field('グループ', h('select', { onchange: e => { p.g = e.target.value; } }, GROUPS.map(g => h('option', { value: g, selected: g === p.g }, g)))),
+      trip ? '' : h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: !!p.on, onchange: e => { p.on = e.target.checked ? 1 : 0; } }), '新しい旅行で最初から選んでおく'),
       h('button', { class: 'btn main wide', onclick: () => {
         p.name = p.name.trim(); if (!p.name) return toast('名前を入れてください'); p.icon = p.icon.trim() || '📦';
         const id = c?.id || S.uid(), o = c?.o ?? nextO(S.all('cat')), out = [];
-        if (!trip || both.checked) out.push({ ...(c || {}), ...p, id, k: 'cat', o });
+        if (!trip) out.push({ ...(c || {}), ...p, id, k: 'cat', o });
         if (trip) out.push({ id: `${trip.id}:${id}`, k: 'tc', trip: trip.id, cat: id, name: p.name, icon: p.icon, o: Math.max(o, nextO(S.all('tc', x => x.trip === trip.id))) });
         S.put(...out); close();
       } }, '保存する'),
@@ -655,7 +636,7 @@ function bagSheet(b, add) {
 function vMaster(id) {
   const tpls = x => S.all('tpl', t => (x === 'local' ? t.local : t.cat === x && !t.local)), cats = S.all('cat');
   if (id === 'local' || S.get(id)) return vMasterCat(id, tpls(id));
-  bar('リストのカスタマイズ', '', syncBtn(), h('button', { class: 'ic', 'aria-label': 'カテゴリを足す', onclick: () => catSheet(null) }, '＋'));
+  bar('初期リストの編集', '', syncBtn(), h('button', { class: 'ic', 'aria-label': 'カテゴリを足す', onclick: () => catSheet(null) }, '＋'));
   const line = (x, icon, name, sub, l, n) => { const a = tpls(x), on = a.filter(t => !t.off).length; const el = h('div', { class: 'mrow', 'data-sort': '' }, h('button', { class: 'nm', onclick: () => go('master/' + x) }, h('i', null, icon), h('span', null, h('b', null, name), h('small', null, `${on}件${a.length > on ? `（ほかに候補${a.length - on}件）` : ''}${sub}`))), x === 'local' ? '' : h('button', { class: 'ic', 'aria-label': `${name}のメニュー`, onclick: () => catSheet(S.get(x)) }, '•••'), h('span', { class: 'arr', 'aria-hidden': 'true' }, '›'), l ? grip(() => el, l, n, cats) : ''); return x === 'local' ? el : swipe(hold(el, l, n, cats), () => drop(S.get(x), [x, ...a.map(t => t.id)])); };
   const off = S.all('tpl', x => x.off && !x.local && S.get(x.cat));
   const gone = () => [...defaults().values()].filter(r => r.k === 'cat' && !S.get(r.id));
@@ -712,7 +693,7 @@ function vSettings() {
   return [h('section', { class: 'card pad set' }, h('h3', null, '同期'), link),
   h('section', { class: 'card pad set' }, h('h3', null, '新しい旅行のとき'), h('div', { class: 'field' }, h('span', null, '洗濯'), h('div', { class: 'row' }, seg([[0, 'しない'], [1, 'する']], s.wash ? 1 : 0, v => { setSettings({ wash: v ? 4 : 0 }); dw(); }), washBox)),
     placeInput(s.home?.name || '', '', p => { if (p.lat != null) setSettings({ home: { name: p.name, lat: p.lat, lon: p.lon } }); else if (!p.name) setSettings({ home: null }); }, '出発地（旅行先までの距離に使います）', '例：東京')),
-  h('section', { class: 'card rows1' }, h('button', { class: 'setrow', onclick: () => go('bags') }, 'カバンの登録・変更', h('span', null, '›')), h('button', { class: 'setrow', onclick: () => go('master') }, 'リストのカスタマイズ', h('span', null, '›'))),
+  h('section', { class: 'card rows1' }, h('button', { class: 'setrow', onclick: () => go('bags') }, 'カバンの登録・変更', h('span', null, '›')), h('button', { class: 'setrow', onclick: () => go('master') }, '初期リストの編集', h('span', null, '›'))),
   h('details', { class: 'card pad set' }, h('summary', null, 'バックアップ'), btn('ファイルに保存', () => { const a = h('a', { href: URL.createObjectURL(new Blob([Y.dump()], { type: 'application/json' })), download: `旅のパッキングリスト-${todayIso()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }), btn('ファイルから取り込む', importFile), h('p', { class: 'note' }, '取り込みは今のデータに合流します。同じ項目は新しいほうが残ります。')),
   h('p', { class: 'note' }, '天気：Open-Meteo（CC BY 4.0）　地名と写真：Wikipedia / Wikimedia Commons'), ver];
 }
