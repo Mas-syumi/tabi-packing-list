@@ -643,7 +643,7 @@ function vMaster(id) {
   const line = (x, icon, name, sub, l, n) => { const a = tpls(x), on = a.filter(t => !t.off).length; const el = h('div', { class: 'mrow', 'data-sort': '' }, h('button', { class: 'nm', onclick: () => go('master/' + x) }, h('i', null, icon), h('span', null, h('b', null, name), h('small', null, `${on}件${a.length > on ? `（ほかに候補${a.length - on}件）` : ''}${sub}`))), x === 'local' ? '' : h('button', { class: 'ic', 'aria-label': `${name}のメニュー`, onclick: () => catSheet(S.get(x)) }, '•••'), h('span', { class: 'arr', 'aria-hidden': 'true' }, '›'), l ? grip(() => el, l, n, cats) : ''); return x === 'local' ? el : swipe(hold(el, l, n, cats), () => drop(S.get(x), [x, ...a.map(t => t.id)])); };
   const off = S.all('tpl', x => x.off && !x.local && S.get(x.cat));
   const gone = () => [...defaults().values()].filter(r => r.k === 'cat' && !S.get(r.id));
-  return [h('p', { class: 'sub' }, '旅行でカテゴリを選ぶと、有効にした項目が自動で入ります。右端の3本線で順番を変えられます。いらないカテゴリは、左にスワイプすると消せます。'),
+  return [
     off.length ? h('button', { class: 'btn line wide', onclick: () => { S.put(...off.map(x => ({ ...x, off: 0 }))); render(); toast(`候補${off.length}件を入れました`, () => { S.put(...off); render(); }); } }, `候補も全部入れる（${off.length}件）`) : '',
     [...new Set([...GROUPS, ...cats.map(c => c.g)])].filter(g => cats.some(c => c.g === g)).map(g => h('section', { class: 'plain' }, h('h2', null, g), h('div', { class: 'card rows' }, cats.filter(c => c.g === g).map((c, n, l) => line(c.id, c.icon, c.name, c.on ? '・いつも選ぶ' : '', l, n))))),
     h('section', { class: 'plain' }, h('h2', null, '現地で買う'), h('div', { class: 'card' }, line('local', '🛒', '現地で買うもの', ''))),
