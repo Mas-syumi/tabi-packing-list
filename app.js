@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import * as Y from './sync.js';
 import * as N from './net.js';
-import { SEED_BAGS, OLD_BAG_NAMES, packrRecords, dropRecords, tuneRecords, defaults } from './seeds.js';
+import { SEED_BAGS, OLD_BAG_NAMES, packrRecords, dropRecords, tuneRecords, nameRecords, defaults } from './seeds.js';
 import * as K from './pack.js';
 import { tripDays, diffDays, todayIso, addDays, calcQty, itemQty, withQty, ruleText, distanceKm, parseItems, readLink, linkChanges } from './logic.js';
 
@@ -157,10 +157,13 @@ function bar(title, back, ...right) {
   document.title = title === '旅行' ? '旅のパッキングリスト' : `${title}｜旅のパッキングリスト`;
 }
 const onScroll = () => $('#bar').classList.toggle('on', scrollY > 46);
+// Googleのログインが切れて、同期が止まっているか
+let shownNeed = false;
+const needLogin = () => Y.configured() && Y.linked() && navigator.onLine && !Y.ready() && !syncing;
 function syncBtn() {
   if (!Y.configured() || !Y.linked()) return '';
   const st = syncing ? '同期中…' : !navigator.onLine ? 'オフライン' : !Y.ready() ? '同期する' : syncErr ? '再同期' : Y.dirty() ? '未同期' : '同期済み';
-  return h('button', { class: 'syncb' + (st === '同期済み' ? ' ok' : ''), onclick: () => (Y.ready() ? doSync(true) : navigator.onLine ? Y.login() : toast('つながったら同期できます。変更は端末に残っています')) }, st);
+  return h('button', { class: 'syncb' + (st === '同期済み' ? ' ok' : needLogin() || st === '再同期' ? ' bad' : ''), onclick: () => (Y.ready() ? doSync(true) : navigator.onLine ? Y.login() : toast('つながったら同期できます。変更は端末に残っています')) }, st);
 }
 function render() {
   if (dragging) return; // 運んでいる途中は描き直さない（離したときに描き直す）
@@ -176,8 +179,17 @@ function render() {
   else if (p === 'master') body = vMaster(id);
   else if (p === 'settings') body = vSettings();
   else body = vHome();
-  $('#app').replaceChildren(h('h1', { class: 'big' }, big), ...[body].flat(3).filter(Boolean)); if (view.q) filter();
-  scrollTo(0, same ? y : 0); onScroll();
+  shownNeed = needLogin();
+  const hi = () => { const e = $('.syncw'); return e ? e.offsetHeight + 12 : 0; }, was = hi();
+  const warn = needLogin() && !['new', 'edit', 'settings'].includes(p) ? h('button', { class: 'syncw', onclick: () => Y.login() }, '同期が止まっています。「同期する」を押してね') : '';
+  $('#app').replaceChildren(h('h1', { class: 'big' }, big), warn, ...[body].flat(3).filter(Boolean)); if (view.q) filter();
+  scrollTo(0, same ? y + (y > 46 ? hi() - was : 0) : 0); onScroll();
+}
+
+// 見ている持ち物の位置を動かさずに描き直す
+function still() {
+  const at = () => [...document.querySelectorAll('[data-chk]')], el = scrollY > 46 && at().find(e => e.getBoundingClientRect().top > 120), id = el && el.dataset.chk, top = el && el.getBoundingClientRect().top;
+  render(); const now = id && at().find(e => e.dataset.chk === id); if (now) scrollBy(0, now.getBoundingClientRect().top - top);
 }
 
 /* ---------- はじめて ---------- */
@@ -716,7 +728,7 @@ function watchVersion() {
   try { await S.openStore(); } catch { $('#app').textContent = 'この端末に保存できないため開けません。プライベートブラウズを切って開き直してください。'; return; }
   S.hooks({ error: () => toast('保存できませんでした。端末の空き容量を確かめてください'), change: () => { Y.markDirty(); later(); } });
   addPackr();
-  for (const f of [dropRecords, tuneRecords]) { const l = f(S.recs); if (l.length) { S.accept(l); Y.markDirty(); } }
+  for (const f of [dropRecords, tuneRecords, nameRecords]) { const l = f(S.recs); if (l.length) { S.accept(l); Y.markDirty(); } }
   SEED_BAGS.forEach((b, i) => { const r = S.get('bag-seed-' + i); if (r?.name === OLD_BAG_NAMES[i]) S.patch(r.id, { name: b.name }); });
   addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); view.q = null; view.qty = null; if (!location.hash.startsWith('#trip')) view.tab = 'home'; render(); openLink(); });
   // iPhoneは何もない所のタップで click が来ないので、触れた時点で閉じる。名前に触れたときは閉じるだけにして、編集は開かない
@@ -724,6 +736,7 @@ function watchVersion() {
   addEventListener('pointerdown', e => { const o = document.querySelector('.qty.open'); if (o && !o.contains(e.target)) { o.fold(); shutAt = e.target.closest?.('.item .nm') ? Date.now() : 0; } else shutAt = 0; }, true);
   addEventListener('click', e => { if (Date.now() - shutAt < 700 && e.target.closest?.('.item .nm')) { e.stopPropagation(); e.preventDefault(); } shutAt = 0; }, true);
   addEventListener('scroll', onScroll, { passive: true });
+  setInterval(() => { if (shownNeed !== needLogin() && !busyTyping() && !document.querySelector('dialog[open]')) still(); }, 15000); // 開いたままログインが切れたときにも知らせる
   addEventListener('online', () => { wx = {}; doSync(); if (!busyTyping()) render(); }); addEventListener('offline', () => { if (!busyTyping()) render(); });
   document.addEventListener('visibilitychange', async () => { if (document.hidden) return; await S.reload(); if (!busyTyping()) render(); if (Date.now() - Y.lastSync() > 6e4) doSync(); });
   new MutationObserver(() => { const el = $('#wx'); if (el && !el.dataset.on) { el.dataset.on = 1; const t = S.get(el.dataset.id); drawWx(t); if (t.lat != null && t.end >= todayIso()) loadWx(t); } }).observe($('#app'), { childList: true });

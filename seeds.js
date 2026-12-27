@@ -97,8 +97,11 @@ export function defaults() {
   SEED_LOCAL.forEach((x, i) => add({ id: `tpl-local-${i}`, k: 'tpl', cat: '', local: 1, name: x[0], rule: 1, off: 0, o: i + 1 }));
   packrRecords(m).forEach(r => m.set(r.id, r));
   tuneRecords(m, true).forEach(r => r.k !== 'mark' && m.set(r.id, { ...r, u: 1 }));
+  nameRecords(m).forEach(r => m.set(r.id, { ...r, u: 1 }));
   return m;
 }
+// 分かりにくい名前を直す。ホテルの「予約」は予約確認書のこと
+export const nameRecords = recs => [...recs.values()].filter(r => !r.del && r.name === '予約' && (r.k === 'tpl' || r.k === 'it')).map(r => ({ ...r, name: '予約確認書', u: r.u + 1 }));
 // 使わないと決めたカテゴリ（2026-12-27）。DROP_AT より前の記録だけを消すので、「消したカテゴリを戻す」で戻したものはそのまま残る
 const DROP = ['camp', 'cruise', 'second', 'bike', 'ship', 'beach', 'pool', 'winter', 'golf', 'cycle', 'gym', 'hike', 'fes', 'baby'].map(k => 'cat-' + k), DROP_AT = 1798345775444;
 export function dropRecords(recs) {

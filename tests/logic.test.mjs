@@ -76,3 +76,9 @@ test('リンクの変更は一度だけ入り、チェックはそのまま残�
   assert.equal(c.text.length, 3); c.put.forEach(r => m.set(r.id, r)); assert.equal(itemQty(m.get('a'), t), 5); assert.equal(m.get('a').done, 1); assert.equal(m.get('n0').tc, 't:cat-bus');
   assert.equal(go().text.length, 0); assert.equal(readLink('壊れた'), null); assert.deepEqual(readLink(packLink({ a: 'x' })).a, []);
 });
+test('ホテルの「予約」を「予約確認書」に直し、直したあとは何もしない', async () => {
+  const { defaults: D, nameRecords, packrRecords } = await import('../seeds.js'), m = D(), names = () => [...m.values()].filter(r => !r.del).map(r => r.name);
+  assert.ok(names().includes('予約確認書') && !names().includes('予約'));
+  m.set('x', { id: 'x', k: 'it', name: '予約', done: 1, u: 9 }); const l = nameRecords(m); assert.deepEqual(l, [{ id: 'x', k: 'it', name: '予約確認書', done: 1, u: 10 }]);
+  l.forEach(r => m.set(r.id, r)); assert.equal(nameRecords(m).length, 0); assert.ok(!packrRecords(m).some(r => r.name === '予約'));
+});
