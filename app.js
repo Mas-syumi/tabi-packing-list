@@ -803,7 +803,7 @@ function vSettings() {
     placeInput(s.home?.name || '', '', p => setSettings({ home: homeRec(p) }), '出発地', '例：東京', '候補を選ぶと、旅行先までの距離が出ます'))),
   badgeBox(),
   h('section', { class: 'card rows1' }, h('button', { class: 'setrow', onclick: () => go('bags') }, 'カバンの登録・変更', chev())),
-  h('p', { class: 'note' }, '天気：Open-Meteo（CC BY 4.0）　地名と写真：Wikipedia / Wikimedia Commons'), ver];
+  h('p', { class: 'note' }, '天気：Open-Meteo（CC BY 4.0）', h('br'), '地名と写真：Wikipedia / Wikimedia Commons'), ver];
 }
 
 /* ---------- 新しい版 ---------- */
