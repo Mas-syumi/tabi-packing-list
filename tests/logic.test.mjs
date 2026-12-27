@@ -111,3 +111,14 @@ test('カテゴリを標準の並びにそろえるのは一度だけで、ToDo�
   const r = new Map([['cat-todo', 1], ['x', 2], ['cat-wear', 3]].map(([c, o]) => ['t:' + c, { id: 't:' + c, k: 'tc', trip: 't', cat: c, o, u: 5 }])); r.set('t', { id: 't', k: 'trip', u: 5 });
   orderRecords(r).forEach(x => r.set(x.id, x)); assert.deepEqual([...r.values()].filter(x => x.k === 'tc').sort((a, b) => a.o - b.o).map(x => x.cat), ['cat-wear', 'x', 'cat-todo']); assert.equal(orderRecords(r).length, 0);
 });
+test('厚手のコートは、初期リストも旅行もダウンジャケットになる', async () => {
+  const { defaults: D, downRecords } = await import('../seeds.js'), n = m => [...m.values()].filter(r => !r.del && /コート|ダウン/.test(r.name || '')).map(r => r.name);
+  assert.deepEqual(n(D()), ['ダウンジャケット']);
+  const r = new Map([{ id: 't', k: 'trip', u: 5 }, { id: 'a', k: 'it', trip: 't', name: '厚手のコート', done: 1, u: 5 }, { id: 'b', k: 'tpl', name: '厚手のコート', u: 1 }].map(x => [x.id, x]));
+  downRecords(r).forEach(x => r.set(x.id, x)); assert.deepEqual(n(r), ['ダウンジャケット', 'ダウンジャケット']); assert.equal(r.get('a').done, 1); assert.equal(downRecords(r).length, 0);
+});
+test('頭痛薬は常備薬にまとめる（常備薬がない旅行では残す）', async () => {
+  const { defaults: D, downRecords } = await import('../seeds.js'); assert.ok(![...D().values()].some(r => !r.del && r.name === '頭痛薬')); assert.ok([...D().values()].some(r => !r.del && r.name === '常備薬'));
+  const r = new Map([['t', 'trip'], ['a', 'it', 't', '頭痛薬'], ['b', 'it', 't', '常備薬'], ['c', 'it', 's', '頭痛薬']].map(([id, k, trip, name]) => [id, { id, k, trip, name, u: 5 }]));
+  downRecords(r).forEach(x => r.set(x.id, x)); assert.deepEqual([...r.values()].filter(x => x.k === 'it' && !x.del).map(x => x.id), ['b', 'c']);
+});

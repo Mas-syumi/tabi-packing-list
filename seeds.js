@@ -126,13 +126,13 @@ export function splitRecords(recs, first = [...recs.values()].some(r => r.k === 
 // 1カテゴリずつ決めた中身（2026-12-27）。「新しい名前<前の名前」、@ は別のカテゴリから移すもの。ここにない物は外す
 const LISTS = {
   body: 'スマートウォッチ<時計、メガネ、アクセサリー<ジュエリー',
-  carry: '携帯電話、財布、家の鍵、旅行の日程表、モバイルバッテリー<充電式バッテリー、充電ケーブル、イヤホン<ヘッドホン、デジカメ、常備薬、頭痛薬、ばんそうこう<@toilet:バンドエイド、手の消毒液、ティッシュ・ウェットティッシュ、マスク<@body:マスク、生理用品、筆記用具<@abroad:ペン、傘<@must:傘、ガイドブック<@abroad:旅行ガイド',
+  carry: '携帯電話、財布、家の鍵、旅行の日程表、モバイルバッテリー<充電式バッテリー、充電ケーブル、イヤホン<ヘッドホン、デジカメ、常備薬、ばんそうこう<@toilet:バンドエイド、手の消毒液、ティッシュ・ウェットティッシュ、マスク<@body:マスク、生理用品、筆記用具<@abroad:ペン、傘<@must:傘、ガイドブック<@abroad:旅行ガイド',
   must: '携帯電話の充電器、スマートウォッチの充電器、デジカメの充電器、電源タップ、圧縮袋、ビニール袋',
   hotel: '予約確認書', rental: 'タオル', home: '手みやげ<贈り物・プレゼント、バスタオル',
   plane: '搭乗券、アイマスク、耳せん', train: '電車のチケット', bus: 'バスのチケット、車酔いの薬',
   car: '運転免許証、車の鍵、ETCカード、ガソリン用のカード、車内用の充電器<車の充電器、車酔いの薬<酔い止め薬',
   abroad: 'パスポート、Revolut・Wiseカード、クレジットカード、クレジットカード（予備）、現地の現金<ユーロ、海外旅行保険の証書、パスポートのコピー、ビザ、変換プラグ、eSIM・海外用の通信',
-  wear: '下着、靴下、ハンカチ、ブラジャー、キャミソール、ズボン、セーター、シャツ<カジュアルなシャツ、スカート、パジャマ、厚手のコート、マフラー<スカーフ、手袋、ベルト、靴',
+  wear: '下着、靴下、ハンカチ、ブラジャー、キャミソール、ズボン、セーター、シャツ<カジュアルなシャツ、スカート、パジャマ、ダウンジャケット<厚手のコート、マフラー<スカーフ、手袋、ベルト、靴',
   toilet: '歯ブラシ、歯みがき粉、フロス、シャンプー、コンディショナー、ボディソープ<シャワージェル、ヘアブラシ、コンタクトレンズ、コンタクトの洗浄液<洗浄液、コンタクトの装着液、基礎化粧品<モイスチャライザー、メイク落とし、化粧ポーチ<化粧品バッグ、綿棒、コットン<コットンパッド、日焼け止め、リップクリーム、香水、制汗剤<デオドラント・消臭、爪きり、液体用の透明袋、薬（予備）、生理用品（予備）',
   work: 'ノートパソコン、ノートパソコンの充電器<ノートパソコン用の充電器、仕事用の携帯電話、仕事用の携帯電話の充電器、名刺、資料、スーツ',
   photo: 'カメラ、カメラの充電器<カメラのコンセント',
@@ -194,6 +194,22 @@ export function trimRecords(recs) {
   if (recs.has('seed-trim-1') || !recs.has(TUNE_TRIP)) return [];
   const gone = [...recs.values()].filter(r => r.k === 'it' && !r.del && r.trip === TUNE_TRIP && ['カメラケース', 'microSDカード', 'スマートトラッカー'].includes(r.name));
   return [{ id: 'seed-trim-1', k: 'mark', u: TRIM_AT }, ...gone.map(r => ({ id: r.id, k: r.k, del: 1, u: Math.max(TRIM_AT, r.u + 1) }))];
+}
+// 今の旅の静電気対策グッズを「身につけるもの」のいちばん下へ移す。一度だけ
+const WEAR_AT = 1798351154663;
+export function wearRecords(recs) {
+  const tc = TUNE_TRIP + ':cat-body', to = recs.get(tc);
+  if (recs.has('seed-wear-1') || !to || to.del) return [];
+  const its = [...recs.values()].filter(r => r.k === 'it' && !r.del && r.trip === TUNE_TRIP), end = Math.max(0, ...its.filter(r => r.tc === tc).map(r => r.o || 0));
+  return [{ id: 'seed-wear-1', k: 'mark', u: WEAR_AT }, ...its.filter(r => r.name === '静電気対策グッズ' && r.tc !== tc).map((r, i) => ({ ...r, tc, o: end + 1 + i, u: Math.max(WEAR_AT, r.u + 1) }))];
+}
+// 「厚手のコート」を「ダウンジャケット」にし、頭痛薬は常備薬にまとめる（初期リストも旅行も）。一度だけ
+const DOWN_AT = 1798351184682;
+export function downRecords(recs) {
+  const all = [...recs.values()].filter(r => !r.del);
+  if (recs.has('seed-down-1') || !all.some(r => r.k === 'trip')) return [];
+  return [{ id: 'seed-down-1', k: 'mark', u: DOWN_AT }, ...all.filter(r => (r.k === 'it' || r.k === 'tpl') && r.name === '厚手のコート').map(r => ({ ...r, name: 'ダウンジャケット', u: Math.max(DOWN_AT, r.u + 1) })),
+    ...all.filter(r => (r.k === 'it' || r.k === 'tpl') && r.name === '頭痛薬' && all.some(x => x.k === r.k && x.trip === r.trip && x.name === '常備薬')).map(r => ({ id: r.id, k: r.k, del: 1, u: Math.max(DOWN_AT, r.u + 1) }))];
 }
 // 使わないと決めたカテゴリ（2026-12-27）。DROP_AT より前の記録だけを消すので、「消したカテゴリを戻す」で戻したものはそのまま残る
 const DROP = ['camp', 'cruise', 'second', 'bike', 'ship', 'beach', 'pool', 'winter', 'golf', 'cycle', 'gym', 'hike', 'fes', 'baby'].map(k => 'cat-' + k), DROP_AT = 1798345775444;
