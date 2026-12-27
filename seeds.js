@@ -188,6 +188,13 @@ export function orderRecords(recs, first = [...recs.values()].some(r => r.k === 
   const at = r => { const c = r.k === 'cat' ? r.id : r.cat, n = ORDER.indexOf(c); return c === 'cat-todo' ? 1000 : n < 0 ? 100 + (r.o || 0) : n + 1; };
   return [{ id: 'seed-order-1', k: 'mark', u: ORDER_AT }, ...[...recs.values()].filter(r => !r.del && (r.k === 'cat' || r.k === 'tc') && r.o !== at(r)).map(r => ({ ...r, o: at(r), u: Math.max(ORDER_AT, r.u + 1) }))];
 }
+// 今の旅から、ほかの物と一緒に持つので数えなくてよいものを外す。一度だけ（あとで自分で足したものは消さない）
+const TRIM_AT = 1798351081831;
+export function trimRecords(recs) {
+  if (recs.has('seed-trim-1') || !recs.has(TUNE_TRIP)) return [];
+  const gone = [...recs.values()].filter(r => r.k === 'it' && !r.del && r.trip === TUNE_TRIP && ['カメラケース', 'microSDカード', 'スマートトラッカー'].includes(r.name));
+  return [{ id: 'seed-trim-1', k: 'mark', u: TRIM_AT }, ...gone.map(r => ({ id: r.id, k: r.k, del: 1, u: Math.max(TRIM_AT, r.u + 1) }))];
+}
 // 使わないと決めたカテゴリ（2026-12-27）。DROP_AT より前の記録だけを消すので、「消したカテゴリを戻す」で戻したものはそのまま残る
 const DROP = ['camp', 'cruise', 'second', 'bike', 'ship', 'beach', 'pool', 'winter', 'golf', 'cycle', 'gym', 'hike', 'fes', 'baby'].map(k => 'cat-' + k), DROP_AT = 1798345775444;
 export function dropRecords(recs) {
