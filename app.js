@@ -376,16 +376,23 @@ function vTrip(t) {
   bar(t.name, '', syncBtn(), h('div', { class: 'grp' }, h('button', { class: 'ic', 'aria-label': allShut ? 'カテゴリを全部ひらく' : 'カテゴリを全部たたむ', onclick: () => { ids.forEach(i => (allShut ? view.shut.delete(i) : view.shut.add(i))); render(); } }, icFold(allShut)), h('button', { class: 'ic', 'aria-label': '旅行のメニュー', onclick: () => tripMenu(t) }, '•••'), h('button', { class: 'ic', 'aria-label': '持ち物をさがす', 'aria-pressed': String(view.q != null), onclick: () => { view.q = view.q == null ? '' : null; render(); $('#q')?.focus(); } }, icSearch())));
   const items = S.all('it', i => i.trip === t.id), home = items.filter(i => !i.local), loc = items.filter(i => i.local), dn = a => a.filter(i => i.done).length;
   const local = view.tab === 'local';
-  // 描き直しても、押したボタンが指の下から動かないようにする
-  const qb = (i, q, d) => h('button', { 'data-q': i.id + d, 'aria-label': `${i.name}を${d > 0 ? '増やす' : '減らす'}`, disabled: d < 0 ? q <= 1 : q >= 99, onclick: e => {
-    const y = e.currentTarget.getBoundingClientRect().top; S.patch(i.id, withQty(i, t, q + d)); render();
-    const b = document.querySelector(`[data-q="${i.id + d}"]`); if (b) { scrollBy(0, b.getBoundingClientRect().top - y); b.focus({ preventScroll: true }); }
-  } }, d > 0 ? '＋' : '−');
+  // 数：1なら＋だけ、2つ以上は数字だけ。押すと − 数 ＋ が開き、ほかを押すと閉じる
+  const qty = id => {
+    const box = h('div', { role: 'group' });
+    const draw = focus => {
+      const i = S.get(id), q = itemQty(i, t), on = view.qty === id, set = (d, k) => { S.patch(id, withQty(S.get(id), t, q + d)); draw(k); };
+      box.className = 'qty' + (on ? ' open' : ''); box.setAttribute('aria-label', i.name + 'の数');
+      box.replaceChildren(...(on ? [h('button', { 'aria-label': `${i.name}を減らす`, disabled: q <= 1, onclick: () => set(-1, 0) }, '−'), h('output', null, q), h('button', { 'aria-label': `${i.name}を増やす`, disabled: q >= 99, onclick: () => set(1, 2) }, '＋')]
+        : [h('button', { class: q > 1 ? 'qn' : 'q1', 'aria-label': `${i.name}は${q}個。数を変える`, onclick: () => { view.qty = id; draw(2); } }, q > 1 ? q : '＋')]));
+      if (focus != null) (box.children[focus].disabled ? box.children[2 - focus] : box.children[focus]).focus({ preventScroll: true });
+    };
+    box.fold = () => { view.qty = null; draw(); }; draw(); return box;
+  };
   const row = (i, list, n, full) => {
-    const q = itemQty(i, t); let el;
+    let el;
     el = h('div', { class: 'item' + (i.done ? ' done' : ''), 'data-sort': '', 'data-n': i.name },
       h('button', { class: 'chk', role: 'checkbox', 'aria-checked': String(!!i.done), 'aria-label': i.name, 'data-chk': i.id, onclick: () => { S.patch(i.id, { done: i.done ? 0 : 1 }); render(); document.querySelector(`[data-chk="${i.id}"]`)?.focus({ preventScroll: true }); } }, h('span', null, '✓')),
-      h('button', { class: 'nm', onclick: () => itemSheet(i, t) }, h('span', null, i.name)), isTodo(i) ? '' : h('div', { class: 'qty', role: 'group', 'aria-label': i.name + 'の数' }, qb(i, q, -1), h('output', null, q), qb(i, q, 1)), view.q != null ? '' : grip(() => el, list, n, full));
+      h('button', { class: 'nm', onclick: () => itemSheet(i, t) }, h('span', null, i.name)), isTodo(i) ? '' : qty(i.id), view.q != null ? '' : grip(() => el, list, n, full));
     hold(el, list, n, full); return swipe(el, () => drop(i));
   };
   const show = a => (view.left ? a.filter(i => !i.done) : a);
@@ -667,7 +674,7 @@ function vMasterCat(id, list) {
   bar(isL ? '現地で買うもの' : `${c.icon} ${c.name}`, 'master', syncBtn(), isL ? '' : h('button', { class: 'syncb ok', onclick: () => catSheet(c) }, '編集'));
   const row = (i, n) => { const el = h('div', { class: 'item' + (i.off ? ' off' : ''), 'data-sort': '' },
     h('button', { class: 'chk', role: 'checkbox', 'aria-checked': String(!i.off), 'aria-label': i.name + 'を有効にする', 'data-chk': i.id, onclick: () => { S.patch(i.id, { off: i.off ? 0 : 1 }); render(); document.querySelector(`[data-chk="${i.id}"]`)?.focus({ preventScroll: true }); } }, h('span', null, '✓')),
-    h('button', { class: 'nm', onclick: () => itemSheet(i) }, h('span', null, i.name), h('small', null, ruleText(i.rule) || (i.cat === 'cat-todo' ? '' : '1個'))),
+    h('button', { class: 'nm', onclick: () => itemSheet(i) }, h('span', null, i.name), h('small', null, ruleText(i.rule))),
     h('button', { class: 'delb', 'aria-label': `${i.name}を消す`, onclick: () => drop(i) }, '✕'), grip(() => el, list, n)); return swipe(hold(el, list, n), () => drop(i)); };
   const inp = h('input', { type: 'text', placeholder: '持ち物の追加…', 'aria-label': '持ち物の追加', enterkeyhint: 'done', 'data-add': id });
   return [h('section', { class: 'sect' }, h('div', { class: 'rows' }, list.map(row)), h('form', { class: 'add', onsubmit: e => {
@@ -728,7 +735,8 @@ function watchVersion() {
   addPackr();
   for (const f of [dropRecords, tuneRecords]) { const l = f(S.recs); if (l.length) { S.accept(l); Y.markDirty(); } }
   SEED_BAGS.forEach((b, i) => { const r = S.get('bag-seed-' + i); if (r?.name === OLD_BAG_NAMES[i]) S.patch(r.id, { name: b.name }); });
-  addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); view.q = null; if (!location.hash.startsWith('#trip')) view.tab = 'home'; render(); openLink(); });
+  addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); view.q = null; view.qty = null; if (!location.hash.startsWith('#trip')) view.tab = 'home'; render(); openLink(); });
+  addEventListener('click', e => { const o = document.querySelector('.qty.open'); if (o && !o.contains(e.target)) o.fold(); }, true);
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('online', () => { wx = {}; doSync(); if (!busyTyping()) render(); }); addEventListener('offline', () => { if (!busyTyping()) render(); });
   document.addEventListener('visibilitychange', async () => { if (document.hidden) return; await S.reload(); if (!busyTyping()) render(); if (Date.now() - Y.lastSync() > 6e4) doSync(); });
