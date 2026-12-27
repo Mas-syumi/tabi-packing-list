@@ -514,13 +514,12 @@ const icSearch = () => { const s = document.createElement('span'); s.className =
 const filter = () => { const q = (view.q || '').trim().toLowerCase(); document.querySelectorAll('.item[data-n]').forEach(e => { e.hidden = !!q && !e.dataset.n.toLowerCase().includes(q); }); document.querySelectorAll('.sect').forEach(s => { s.hidden = !!q && !s.querySelector('.item:not([hidden])'); }); };
 function tcMenu(c, items, t) {
   sheet(`${c.icon} ${c.name}`, close => {
-    const all = items.length && items.every(i => i.done), cs = S.all('tc', x => x.trip === t.id), n = cs.findIndex(x => x.id === c.id);
+    const all = items.length && items.every(i => i.done);
     const b = (x, f, k = '') => h('button', { class: 'btn wide ' + k, onclick: () => { f(); close(); } }, x);
     const have = new Set(S.all('it', i => i.trip === t.id).map(i => i.name)), more = S.all('tpl', x => x.cat === c.cat && !x.local && !have.has(x.name));
     return [more.length ? h('div', { class: 'field' }, h('span', null, '候補から足す（この旅行だけ）'), h('div', { class: 'chips' }, more.map(x => h('button', { class: 'btn', onclick: e => { S.put({ ...fromTpl(t.id, c.id, x), o: nextO(S.all('it', i => i.tc === c.id)) }); e.currentTarget.remove(); } }, '＋ ' + x.name)))) : '',
       items.length ? b(leftOf(c.id) ? '完了も表示する' : '残りだけ表示する', () => { view.lc.set(c.id, !leftOf(c.id)); render(); }) : '',
       items.length ? b(all ? '全部のチェックを外す' : '全部チェックする', () => S.put(...items.map(i => ({ ...i, done: all ? 0 : 1 })))) : '',
-      n > 0 ? b('ひとつ上へ動かす', () => reorder(cs, n, n - 1)) : '', n < cs.length - 1 ? b('ひとつ下へ動かす', () => reorder(cs, n, n + 1)) : '',
       b('この旅行から消す', () => { const un = S.remove([c.id, ...items.map(i => i.id)]); setTimeout(() => toast(`「${c.name}」を消しました`, un)); }, 'danger')];
   });
 }
@@ -584,7 +583,6 @@ function catSheet(c, trip) {
         if (trip) out.push({ id: `${trip.id}:${id}`, k: 'tc', trip: trip.id, cat: id, name: p.name, icon: p.icon, o: Math.max(o, up('tc')) });
         S.put(...out); close(); if (!c && !trip) alsoTrip([], out, '', () => S.remove([id]));
       } }, '保存する'),
-      c && !trip ? h('div', { class: 'pair' }, [[-1, '上へ動かす'], [1, '下へ動かす']].map(([d, x]) => h('button', { class: 'btn', onclick: () => { const l = S.all('cat'), to = l[l.findIndex(y => y.id === c.id) + d]; if (!to) return toast('これ以上は動かせません'); reorder(l, l.findIndex(y => y.id === c.id), l.indexOf(to)); toast('動かしました'); } }, x))) : '',
       c ? h('button', { class: 'btn danger wide', onclick: () => { const kids = S.all('tpl', t => t.cat === c.id && !t.local), un = S.remove([c.id, ...kids.map(t => t.id)]); close(); alsoTrip([c], [], `「${c.name}」と中の項目を消しました`, un, kids); } }, 'カテゴリと中の項目を消す') : '',
       c ? h('p', { class: 'note' }, '名前や絵文字を変えても、作成済みの旅行は変わりません。') : ''];
   });
