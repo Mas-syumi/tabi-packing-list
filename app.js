@@ -185,7 +185,7 @@ const go = p => { location.hash = p; };
 let big = '';
 function bar(title, back, ...right) {
   big = title; $('#app').classList.toggle('top', back == null); $('#bar').classList.toggle('home', back == null);
-  $('#bar').replaceChildren(h('div', { class: 'in' }, back != null ? h('button', { class: 'ic', 'aria-label': '戻る', onclick: () => (typeof back === 'function' ? back() : go(back)) }, '‹') : '', h('span', { class: 'mini', 'aria-hidden': 'true' }, title), ...right));
+  $('#bar').replaceChildren(h('div', { class: 'in' }, back != null ? h('button', { class: 'ic', 'aria-label': '戻る', onclick: () => (typeof back === 'function' ? back() : go(back)) }, svgIc('back')) : '', h('span', { class: 'mini', 'aria-hidden': 'true' }, title), ...right));
   document.title = title === '旅行' ? '旅のパッキングリスト' : `${title}｜旅のパッキングリスト`;
 }
 const onScroll = () => $('#bar').classList.toggle('on', scrollY > 46);
@@ -277,7 +277,7 @@ function when(t) {
   return d > 0 ? `あと${d}日` : now <= t.end ? '旅行中' : '';
 }
 function vHome() {
-  bar('旅行', null, h('span', { class: 'sp' }), syncBtn(), h('button', { class: 'ic', 'aria-label': '設定', onclick: () => go('settings') }, '⚙︎'));
+  bar('旅行', null, h('span', { class: 'sp' }), syncBtn(), h('button', { class: 'ic', 'aria-label': '設定', onclick: () => go('settings') }, svgIc('gear')));
   const trips = S.all('trip'), now = todayIso();
   const up = trips.filter(t => t.end >= now).sort((a, b) => (a.start < b.start ? -1 : 1)), old = trips.filter(t => t.end < now).sort((a, b) => (a.start < b.start ? 1 : -1));
   const card = t => {
@@ -285,7 +285,7 @@ function vHome() {
     const cs = S.all('tc', x => x.trip === t.id), ymd = s => s.replaceAll('-', '/');
     return h('div', { class: 'trip' }, h('a', { href: '#trip/' + t.id }, h('div', { class: 'ph' }, cover(t), w ? h('em', null, w) : '', h('b', null, t.name + 'への旅')),
       h('div', { class: 'meta' }, h('div', null, h('span', null, `${ymd(t.start)}〜${ymd(t.end)}`), h('small', null, [dist != null && `${dist} km`, n > 0 && `準備 ${d} / ${n}`].filter(Boolean).join('　'))), cs.length ? h('span', { class: 'ics', 'aria-hidden': 'true' }, cs.slice(0, 3).map(c => h('i', null, c.icon)), cs.length > 3 ? `+${cs.length - 3}` : '') : '')),
-      h('button', { class: 'more', 'aria-label': `${t.name}のメニュー`, onclick: () => tripMenu(t) }, '•••'));
+      h('button', { class: 'more', 'aria-label': `${t.name}のメニュー`, onclick: () => tripMenu(t) }, svgIc('dots')));
   };
   return [
     h('div', { class: 'pair' }, h('button', { class: 'btn main', onclick: () => { draft = null; go('new'); } }, '旅行の追加'), h('button', { class: 'btn line', onclick: () => go('master') }, '初期リストの編集')),
@@ -447,7 +447,7 @@ function drawWx(t) {
 }
 function vTrip(t) {
   const ids = S.all('tc', x => x.trip === t.id).map(c => c.id), allShut = ids.length > 0 && ids.every(i => view.shut.has(i));
-  bar(t.name, '', syncBtn(), h('div', { class: 'grp' }, h('button', { class: 'ic', 'aria-label': allShut ? 'カテゴリを全部ひらく' : 'カテゴリを全部たたむ', onclick: () => { ids.forEach(i => (allShut ? view.shut.delete(i) : view.shut.add(i))); render(); } }, icFold(allShut)), h('button', { class: 'ic', 'aria-label': '旅行のメニュー', onclick: () => tripMenu(t) }, '•••'), h('button', { class: 'ic', 'aria-label': '持ち物をさがす', 'aria-pressed': String(view.q != null), onclick: () => { view.q = view.q == null ? '' : null; render(); $('#q')?.focus(); } }, icSearch())));
+  bar(t.name, '', syncBtn(), h('div', { class: 'grp' }, h('button', { class: 'ic', 'aria-label': allShut ? 'カテゴリを全部ひらく' : 'カテゴリを全部たたむ', onclick: () => { ids.forEach(i => (allShut ? view.shut.delete(i) : view.shut.add(i))); render(); } }, icFold(allShut)), h('button', { class: 'ic', 'aria-label': '旅行のメニュー', onclick: () => tripMenu(t) }, svgIc('dots')), h('button', { class: 'ic', 'aria-label': '持ち物をさがす', 'aria-pressed': String(view.q != null), onclick: () => { view.q = view.q == null ? '' : null; render(); $('#q')?.focus(); } }, icSearch())));
   const items = S.all('it', i => i.trip === t.id), home = items.filter(i => !i.local), loc = items.filter(i => i.local), dn = a => a.filter(i => i.done).length;
   const local = view.tab === 'local';
   // 数：1なら＋だけ、2つ以上は数字だけ。押すと − 数 ＋ が開く。真ん中の数か、ほかを触ると閉じ、4秒さわらなくても閉じる
@@ -488,7 +488,7 @@ function vTrip(t) {
       : tcs.map((c, k) => {
         const a = home.filter(i => i.tc === c.id), s = show(a), shut = view.shut.has(c.id) && !view.q;
         let sec; const back = () => { const e = document.querySelector(`[data-tc="${c.id}"]`); if (e) scrollBy(0, e.getBoundingClientRect().top - 130); };
-        sec = h('section', { class: 'sect', 'data-sort': '', 'data-tc': c.id }, hold(h('div', { class: 'cath' }, h('i', null, c.icon), h('h2', null, c.name), h('span', { class: 'cnt' + (a.length && dn(a) === a.length ? ' full' : '') }, `${dn(a)} / ${a.length}`), h('button', { class: 'ic', 'aria-label': `${c.name}のメニュー`, onclick: () => tcMenu(c, a, t) }, '•••'), h('button', { class: 'ic', 'aria-label': c.name, 'aria-expanded': String(!shut), onclick: () => { shut ? view.shut.delete(c.id) : view.shut.add(c.id); render(); } }, shut ? '﹀' : '︿'), view.q != null ? '' : grip(() => sec, tcs, k, tcs, back)), tcs, k, tcs, () => sec, back),
+        sec = h('section', { class: 'sect', 'data-sort': '', 'data-tc': c.id }, hold(h('div', { class: 'cath' }, h('i', null, c.icon), h('h2', null, c.name), h('span', { class: 'cnt' + (a.length && dn(a) === a.length ? ' full' : '') }, `${dn(a)} / ${a.length}`), h('button', { class: 'ic', 'aria-label': `${c.name}のメニュー`, onclick: () => tcMenu(c, a, t) }, svgIc('dots')), h('button', { class: 'ic', 'aria-label': c.name, 'aria-expanded': String(!shut), onclick: () => { shut ? view.shut.delete(c.id) : view.shut.add(c.id); render(); } }, shut ? '﹀' : '︿'), view.q != null ? '' : grip(() => sec, tcs, k, tcs, back)), tcs, k, tcs, () => sec, back),
           shut ? '' : [h('div', { class: 'rows' }, s.map((i, n) => row(i, s, n, a))), add(c.id, false)]); return sec;
       }),
     !local ? h('button', { class: 'btn line wide', onclick: () => addSheet(t) }, '＋ アクティビティの追加') : '', local ? '' : packCard(t),
@@ -497,6 +497,13 @@ function vTrip(t) {
 }
 let qtyT;
 const icFold = shut => { const s = document.createElement('span'); s.className = 'fold'; s.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16"/><path d="${shut ? 'M12 8V2m-3 3 3-3 3 3M12 16v6m-3-3 3 3 3-3' : 'M12 2v6m-3-3 3 3 3-3M12 22v-6m-3 3 3-3 3 3'}"/></svg>`; return s; };
+// 丸いボタンの記号。文字だと、iPhoneで真ん中からずれるので図形にする
+const ICONS = {
+  back: '<path d="M14.5 6l-6 6 6 6"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  dots: '<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></g>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/><circle cx="12" cy="12" r="6.6"/>',
+};
+const svgIc = k => { const s = document.createElement('span'); s.className = 'fold'; s.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`; return s; };
 const icSearch = () => { const s = document.createElement('span'); s.className = 'mag'; return s; };
 const filter = () => { const q = (view.q || '').trim().toLowerCase(); document.querySelectorAll('.item[data-n]').forEach(e => { e.hidden = !!q && !e.dataset.n.toLowerCase().includes(q); }); document.querySelectorAll('.sect').forEach(s => { s.hidden = !!q && !s.querySelector('.item:not([hidden])'); }); };
 function tcMenu(c, items, t) {
@@ -721,8 +728,8 @@ function bagSheet(b, add) {
 function vMaster(id) {
   const tpls = x => S.all('tpl', t => (x === 'local' ? t.local : t.cat === x && !t.local)), cats = S.all('cat');
   if (id === 'local' || S.get(id)) return vMasterCat(id, tpls(id));
-  bar('初期リストの編集', '', syncBtn(), h('button', { class: 'ic', 'aria-label': 'カテゴリを足す', onclick: () => catSheet(null) }, '＋'));
-  const line = (x, icon, name, sub, l, n) => { const a = tpls(x), on = a.filter(t => !t.off).length; const el = h('div', { class: 'mrow', 'data-sort': '' }, h('button', { class: 'nm', onclick: () => go('master/' + x) }, h('i', null, icon), h('span', null, h('b', null, name), h('small', null, `${on}件${a.length > on ? `（ほかに候補${a.length - on}件）` : ''}${sub}`))), x === 'local' ? '' : h('button', { class: 'ic', 'aria-label': `${name}のメニュー`, onclick: () => catSheet(S.get(x)) }, '•••'), h('span', { class: 'arr', 'aria-hidden': 'true' }, '›'), l ? grip(() => el, l, n, cats) : ''); return x === 'local' ? el : swipe(hold(el, l, n, cats), () => drop(S.get(x), a)); };
+  bar('初期リストの編集', '', syncBtn(), h('button', { class: 'ic', 'aria-label': 'カテゴリを足す', onclick: () => catSheet(null) }, svgIc('plus')));
+  const line = (x, icon, name, sub, l, n) => { const a = tpls(x), on = a.filter(t => !t.off).length; const el = h('div', { class: 'mrow', 'data-sort': '' }, h('button', { class: 'nm', onclick: () => go('master/' + x) }, h('i', null, icon), h('span', null, h('b', null, name), h('small', null, `${on}件${a.length > on ? `（ほかに候補${a.length - on}件）` : ''}${sub}`))), x === 'local' ? '' : h('button', { class: 'ic', 'aria-label': `${name}のメニュー`, onclick: () => catSheet(S.get(x)) }, svgIc('dots')), h('span', { class: 'arr', 'aria-hidden': 'true' }, '›'), l ? grip(() => el, l, n, cats) : ''); return x === 'local' ? el : swipe(hold(el, l, n, cats), () => drop(S.get(x), a)); };
   const off = S.all('tpl', x => x.off && !x.local && S.get(x.cat));
   const gone = () => [...defaults().values()].filter(r => r.k === 'cat' && !S.get(r.id));
   return [
