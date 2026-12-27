@@ -403,7 +403,7 @@ function vTrip(t) {
           shut ? '' : [h('div', { class: 'rows' }, s.map((i, n) => row(i, s, n, a))), add(c.id, false)]); return sec;
       }),
     !local ? h('button', { class: 'btn line wide', onclick: () => addSheet(t) }, '＋ アクティビティの追加') : '', local ? '' : packCard(t),
-    h('p', { class: 'note' }, '右端の3本線をつまむと、持ち物もカテゴリも上下に動かせます。左にスワイプすると消せます。', h('span', { id: 'wxn' })),
+    h('p', { class: 'note', id: 'wxn' }),
     h('div', { class: 'dock', role: 'group', 'aria-label': 'どこで用意するか' }, [['home', '🧳 日本で用意', home], ['local', '🛒 現地で買う', loc]].map(([v, x, a]) => h('button', { class: v, 'aria-pressed': String(view.tab === v), onclick: () => { view.tab = v; page = ''; render(); } }, x, h('small', null, `${dn(a)} / ${a.length}`))))];
 }
 const icFold = shut => { const s = document.createElement('span'); s.className = 'fold'; s.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16"/><path d="${shut ? 'M12 8V2m-3 3 3-3 3 3M12 16v6m-3-3 3 3 3-3' : 'M12 2v6m-3-3 3 3 3-3M12 22v-6m-3 3 3-3 3 3'}"/></svg>`; return s; };
