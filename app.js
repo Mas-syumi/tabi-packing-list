@@ -101,7 +101,7 @@ function hold(el, shown, i, full = shown, row = () => el, snap) {
   const go = () => { off(); if (el.isConnected && !dragging) carry(row(), i, y, moveIn(shown, full, i), snap); };
   const mv = e => { const ax = Math.abs(e.clientX - x), ay = Math.abs(e.clientY - y); if (Math.hypot(ax, ay) > 8) e.pointerType === 'mouse' && ay > ax ? go() : off(); };
   el.addEventListener('pointerdown', e => {
-    if (e.button || !e.isPrimary || dragging || view.q || e.target.closest('.qty,.grip,.delb,.swd')) return;
+    if (e.button || !e.isPrimary || dragging || view.q || e.target.closest('.qty,.grip,.swd')) return;
     x = e.clientX; y = e.clientY; off(); timer = setTimeout(go, 350);
     addEventListener('pointermove', mv); addEventListener('pointerup', off); addEventListener('pointercancel', off);
   });
@@ -402,7 +402,7 @@ function showWx() { const el = $('#wx'); if (!el) return; const t = S.get(el.dat
 function drawWx(t) {
   const el = $('#wx'); if (!el || el.dataset.id !== t.id) return;
   const c = wx[t.id], key = [t.lat, t.lon, t.start, t.end].join();
-  if (t.lat == null) return el.replaceChildren(h('p', { class: 'note' }, '行き先を候補から選ぶと、ここに天気が出ます。'));
+  if (t.lat == null) { el.hidden = true; return; }
   if (t.end < todayIso()) return el.replaceChildren();
   if (!c?.days || c.key !== key) return el.replaceChildren(h('p', { class: 'note' }, c?.off ? '天気はつながったときに出ます。' : c?.err ? '天気を取れませんでした。' : '天気を調べています…'));
   const past = c.days.find(d => d.past), at = new Date(c.at), r = Math.round, stamp = `${at.getMonth() + 1}/${at.getDate()} ${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`;
@@ -433,7 +433,7 @@ function vTrip(t) {
   const row = (i, list, n, full) => {
     let el;
     el = h('div', { class: 'item' + (i.done ? ' done' : ''), 'data-sort': '', 'data-n': i.name },
-      h('button', { class: 'chk', role: 'checkbox', 'aria-checked': String(!!i.done), 'aria-label': i.name, 'data-chk': i.id, onclick: () => { S.patch(i.id, { done: i.done ? 0 : 1 }); render(); document.querySelector(`[data-chk="${i.id}"]`)?.focus({ preventScroll: true }); } }, h('span', null, '✓')),
+      h('button', { class: 'chk', role: 'checkbox', 'aria-checked': String(!!i.done), 'aria-label': i.name, 'data-chk': i.id, onclick: () => { S.patch(i.id, { done: i.done ? 0 : 1 }); render(); if (view.left && !i.done) toast(`「${i.name}」をチェックしました`, () => S.patch(i.id, { done: 0 })); document.querySelector(`[data-chk="${i.id}"]`)?.focus({ preventScroll: true }); } }, h('span', null, '✓')),
       h('button', { class: 'nm', onclick: () => itemSheet(i, t) }, h('span', null, i.name)), isTodo(i) ? '' : qty(i.id), view.q != null ? '' : grip(() => el, list, n, full));
     hold(el, list, n, full); return swipe(el, () => drop(i));
   };
@@ -710,13 +710,13 @@ function vMasterCat(id, list) {
   const row = (i, n) => { const el = h('div', { class: 'item' + (i.off ? ' off' : ''), 'data-sort': '' },
     h('button', { class: 'chk', role: 'checkbox', 'aria-checked': String(!i.off), 'aria-label': i.name + 'を有効にする', 'data-chk': i.id, onclick: () => { S.patch(i.id, { off: i.off ? 0 : 1 }); render(); document.querySelector(`[data-chk="${i.id}"]`)?.focus({ preventScroll: true }); } }, h('span', null, '✓')),
     h('button', { class: 'nm', onclick: () => itemSheet(i) }, h('span', null, i.name), h('small', null, ruleText(i.rule))),
-    h('button', { class: 'delb', 'aria-label': `${i.name}を消す`, onclick: () => drop(i) }, '✕'), grip(() => el, list, n)); return swipe(hold(el, list, n), () => drop(i)); };
+    grip(() => el, list, n)); return swipe(hold(el, list, n), () => drop(i)); };
   const inp = h('input', { type: 'text', placeholder: '持ち物の追加…', 'aria-label': '持ち物の追加', enterkeyhint: 'done', 'data-add': id });
   return [h('section', { class: 'sect' }, h('div', { class: 'rows' }, list.map(row)), h('form', { class: 'add', onsubmit: e => {
     e.preventDefault(); const got = parseItems(inp.value); if (!got.length) return; inp.value = ''; let o = nextO(list);
     S.put(...got.map(g => ({ id: S.uid(), k: 'tpl', cat: isL ? '' : id, name: g.name, rule: g.rule, local: isL ? 1 : 0, o: o++ }))); render(); document.querySelector('[data-add]')?.focus({ preventScroll: true });
   } }, inp, h('button', { class: 'btn', type: 'submit' }, '足す'))),
-    h('p', { class: 'note' }, '左にスワイプすると消せます。丸をタップすると、有効・無効が切り替わります。無効のものは候補として残り、旅行には入りません。名前をタップすると、数や大きさを直せます。作成済みの旅行は変わりません。')];
+    h('p', { class: 'note' }, '左にスワイプすると消せます。丸をタップすると、有効・無効が切り替わります。無効のものは候補として残り、旅行には入りません。名前をタップすると、直したり消したりできます。作成済みの旅行は変わりません。')];
 }
 
 /* ---------- 設定・同期 ---------- */
