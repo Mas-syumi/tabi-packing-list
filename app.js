@@ -35,7 +35,7 @@ function toast(msg, undo) {
 function sheet(title, build) {
   const d = h('dialog', { 'aria-label': title });
   const close = () => d.close();
-  d.append(h('div', { class: 'sh-head' }, h('h2', null, title), h('button', { class: 'x', 'aria-label': '閉じる', onclick: close }, '✕')), h('div', { class: 'sh-body' }, build(close)));
+  d.append(h('div', { class: 'sh-head' }, h('h2', { tabindex: '-1', autofocus: true }, title), h('button', { class: 'x', 'aria-label': '閉じる', onclick: close }, '✕')), h('div', { class: 'sh-body' }, build(close)));
   d.addEventListener('close', () => { document.body.append($('#toast')); d.remove(); render(); });
   d.addEventListener('click', e => { if (e.target === d) close(); });
   document.body.append(d); d.showModal(); return d;
@@ -376,14 +376,15 @@ function vTrip(t) {
   bar(t.name, '', syncBtn(), h('div', { class: 'grp' }, h('button', { class: 'ic', 'aria-label': allShut ? 'カテゴリを全部ひらく' : 'カテゴリを全部たたむ', onclick: () => { ids.forEach(i => (allShut ? view.shut.delete(i) : view.shut.add(i))); render(); } }, icFold(allShut)), h('button', { class: 'ic', 'aria-label': '旅行のメニュー', onclick: () => tripMenu(t) }, '•••'), h('button', { class: 'ic', 'aria-label': '持ち物をさがす', 'aria-pressed': String(view.q != null), onclick: () => { view.q = view.q == null ? '' : null; render(); $('#q')?.focus(); } }, icSearch())));
   const items = S.all('it', i => i.trip === t.id), home = items.filter(i => !i.local), loc = items.filter(i => i.local), dn = a => a.filter(i => i.done).length;
   const local = view.tab === 'local';
-  // 数：1なら＋だけ、2つ以上は数字だけ。押すと − 数 ＋ が開き、ほかを押すと閉じる
+  // 数：1なら＋だけ、2つ以上は数字だけ。押すと − 数 ＋ が開く。真ん中の数か、ほかを触ると閉じ、4秒さわらなくても閉じる
   const qty = id => {
     const box = h('div', { role: 'group' });
     const draw = focus => {
       const i = S.get(id), q = itemQty(i, t), on = view.qty === id, set = (d, k) => { S.patch(id, withQty(S.get(id), t, q + d)); draw(k); };
       box.className = 'qty' + (on ? ' open' : ''); box.setAttribute('aria-label', i.name + 'の数');
-      box.replaceChildren(...(on ? [h('button', { 'aria-label': `${i.name}を減らす`, disabled: q <= 1, onclick: () => set(-1, 0) }, '−'), h('output', null, q), h('button', { 'aria-label': `${i.name}を増やす`, disabled: q >= 99, onclick: () => set(1, 2) }, '＋')]
+      box.replaceChildren(...(on ? [h('button', { 'aria-label': `${i.name}を減らす`, disabled: q <= 1, onclick: () => set(-1, 0) }, '−'), h('output', { onclick: () => box.fold() }, q), h('button', { 'aria-label': `${i.name}を増やす`, disabled: q >= 99, onclick: () => set(1, 2) }, '＋')]
         : [h('button', { class: q > 1 ? 'qn' : 'q1', 'aria-label': `${i.name}は${q}個。数を変える`, onclick: () => { view.qty = id; draw(2); } }, q > 1 ? q : '＋')]));
+      clearTimeout(qtyT); if (on) qtyT = setTimeout(() => document.querySelector('.qty.open')?.fold(), 4000);
       if (focus != null) (box.children[focus].disabled ? box.children[2 - focus] : box.children[focus]).focus({ preventScroll: true });
     };
     box.fold = () => { view.qty = null; draw(); }; draw(); return box;
@@ -420,6 +421,7 @@ function vTrip(t) {
     h('p', { class: 'note', id: 'wxn' }),
     h('div', { class: 'dock', role: 'group', 'aria-label': 'どこで用意するか' }, [['home', '🧳 日本で用意', home], ['local', '🛒 現地で買う', loc]].map(([v, x, a]) => h('button', { class: v, 'aria-pressed': String(view.tab === v), onclick: () => { view.tab = v; page = ''; render(); } }, x, h('small', null, `${dn(a)} / ${a.length}`))))];
 }
+let qtyT;
 const icFold = shut => { const s = document.createElement('span'); s.className = 'fold'; s.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16"/><path d="${shut ? 'M12 8V2m-3 3 3-3 3 3M12 16v6m-3-3 3 3 3-3' : 'M12 2v6m-3-3 3 3 3-3M12 22v-6m-3 3 3-3 3 3'}"/></svg>`; return s; };
 const icSearch = () => { const s = document.createElement('span'); s.className = 'mag'; return s; };
 const filter = () => { const q = (view.q || '').trim().toLowerCase(); document.querySelectorAll('.item[data-n]').forEach(e => { e.hidden = !!q && !e.dataset.n.toLowerCase().includes(q); }); document.querySelectorAll('.sect').forEach(s => { s.hidden = !!q && !s.querySelector('.item:not([hidden])'); }); };
@@ -736,7 +738,10 @@ function watchVersion() {
   for (const f of [dropRecords, tuneRecords]) { const l = f(S.recs); if (l.length) { S.accept(l); Y.markDirty(); } }
   SEED_BAGS.forEach((b, i) => { const r = S.get('bag-seed-' + i); if (r?.name === OLD_BAG_NAMES[i]) S.patch(r.id, { name: b.name }); });
   addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); view.q = null; view.qty = null; if (!location.hash.startsWith('#trip')) view.tab = 'home'; render(); openLink(); });
-  addEventListener('click', e => { const o = document.querySelector('.qty.open'); if (o && !o.contains(e.target)) o.fold(); }, true);
+  // iPhoneは何もない所のタップで click が来ないので、触れた時点で閉じる。名前に触れたときは閉じるだけにして、編集は開かない
+  let shutAt = 0;
+  addEventListener('pointerdown', e => { const o = document.querySelector('.qty.open'); if (o && !o.contains(e.target)) { o.fold(); shutAt = e.target.closest?.('.item .nm') ? Date.now() : 0; } else shutAt = 0; }, true);
+  addEventListener('click', e => { if (Date.now() - shutAt < 700 && e.target.closest?.('.item .nm')) { e.stopPropagation(); e.preventDefault(); } shutAt = 0; }, true);
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('online', () => { wx = {}; doSync(); if (!busyTyping()) render(); }); addEventListener('offline', () => { if (!busyTyping()) render(); });
   document.addEventListener('visibilitychange', async () => { if (document.hidden) return; await S.reload(); if (!busyTyping()) render(); if (Date.now() - Y.lastSync() > 6e4) doSync(); });
