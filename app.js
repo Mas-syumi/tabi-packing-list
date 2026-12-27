@@ -163,7 +163,7 @@ function alsoTrip(gone, added, msg, un, kids = []) { // kids: カテゴリとい
   for (const r of added.filter(r => r.k === 'tpl' && !r.off)) {
     const tc = r.local ? '' : `${t.id}:${r.cat}`; if (srcs.has(r.id) || (tc && !S.get(tc) && !put.some(p => p.id === tc))) continue;
     // 同じ名前の物がもうあるとき：同じ所なら足さない。別の所なら、1つずつ足すときだけ、どこにあるかを出して聞く
-    if (has.has(r.name)) { const l = its.filter(i => i.name === r.name); if (!l.length || added.some(x => x.k === 'cat') || l.some(i => (r.local ? i.local : !i.local && i.tc === tc))) continue; dup.push(`「${r.name}」は、${t.name}の「${where(l[0])}」にもうあります。`); }
+    if (has.has(r.name)) { const l = its.filter(i => i.name === r.name); if (!l.length || added.some(x => x.k === 'cat') || put.some(p => p.k === 'it' && p.tc === tc && p.name === r.name) || l.some(i => (r.local ? i.local : !i.local && i.tc === tc))) continue; dup.push(`「${r.name}」は、${t.name}の「${where(l[0])}」にもうあります。`); }
     has.add(r.name); end[tc] ??= nextO(its.filter(i => (r.local ? i.local : i.tc === tc && !i.local))); put.push({ ...fromTpl(t.id, tc, r), o: end[tc]++ });
   }
   if (!ids.length && !put.length) return plain();
@@ -523,6 +523,7 @@ const filter = () => {
   document.querySelectorAll('.item[data-n]').forEach(e => { e.hidden = q ? !e.dataset.n.toLowerCase().includes(q) : e.dataset.left != null; });
   document.querySelectorAll('.sect').forEach(s => {
     s.hidden = !!q && !s.querySelector('.item:not([hidden])');
+    s.querySelectorAll('.cath [aria-expanded]').forEach(e => { e.hidden = !!q; }); // 見つけた物はたためないので、「＞」は出さない
     s.querySelectorAll(':scope>:not(.cath)').forEach(e => { e.hidden = q ? e.matches('.showdone') : s.dataset.shut != null; });
   });
 };
