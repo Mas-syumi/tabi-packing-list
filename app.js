@@ -217,7 +217,7 @@ function tripMenu(t) {
     const b = (x, f, k = '') => h('button', { class: 'btn wide ' + k, onclick: () => { c(); f(); } }, x);
     return [h('p', { class: 'note' }, [`${mdw(t.start)}〜${mdw(t.end)}`, stay(t), t.wash ? `洗濯して${t.wash}日分` : ''].filter(Boolean).join('・')),
       here ? [b(view.left ? '全部の持ち物を表示する' : '残りだけ表示する', () => { view.left = !view.left; render(); }), b(view.sort ? '並べ替えを終わる' : '並べ替える', () => { view.sort = !view.sort; render(); }), b('まとめて足す', () => pasteSheet(t))] : '',
-      b('カバンを選ぶ・入るか見る', () => go('pack/' + t.id)), b('コピーして新しい旅行を作る', () => { draft = null; go('new/' + t.id); }), b('行き先・日程・カテゴリを直す', () => { draft = null; go('edit/' + t.id); }),
+      b('カバンを選ぶ・入るか見る', () => go('pack/' + t.id)), b('コピーして新しい旅行を作る', () => { draft = null; go('new/' + t.id); }), b('行き先・日程・アクティビティを直す', () => { draft = null; go('edit/' + t.id); }),
       b('写真を選ぶ', () => pickPhoto(t)), S.get('photo-' + t.id)?.file ? h('a', { class: 'note', href: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(S.get('photo-' + t.id).file), target: '_blank', rel: 'noopener' }, '今の写真の出典（Wikimedia Commons）') : '', b('持ち物のチェックを全部外す', () => {
         const a = S.all('it', i => i.trip === t.id && i.done); if (a.length) S.put(...a.map(i => ({ ...i, done: 0 }))); render(); toast('チェックを外しました', () => a.length && S.put(...a));
       }),
@@ -388,7 +388,7 @@ function vTrip(t) {
         return h('section', { class: 'sect' }, h('div', { class: 'cath' }, h('i', null, c.icon), h('h2', null, c.name), h('span', { class: 'cnt' + (a.length && dn(a) === a.length ? ' full' : '') }, `${dn(a)} / ${a.length}`), h('button', { class: 'ic', 'aria-label': `${c.name}のメニュー`, onclick: () => tcMenu(c, a, t) }, '•••'), h('button', { class: 'ic', 'aria-label': c.name, 'aria-expanded': String(!shut), onclick: () => { shut ? view.shut.delete(c.id) : view.shut.add(c.id); render(); } }, shut ? '﹀' : '︿')),
           shut ? '' : [h('div', { class: 'rows' }, s.map((i, n) => row(i, s, n, a))), add(c.id, false)]);
       }),
-    !local ? h('button', { class: 'btn line wide', onclick: () => catSheet(null, t) }, '＋ カテゴリの追加') : '', local ? '' : packCard(t),
+    !local ? h('button', { class: 'btn line wide', onclick: () => addSheet(t) }, '＋ アクティビティの追加') : '', local ? '' : packCard(t),
     h('p', { class: 'note' }, '持ち物は、長押しで上下に動かせます。左にスワイプすると消せます。', h('span', { id: 'wxn' })),
     h('div', { class: 'dock', role: 'group', 'aria-label': 'どこで用意するか' }, [['home', '🧳 日本で用意', home], ['local', '🛒 現地で買う', loc]].map(([v, x, a]) => h('button', { class: v, 'aria-pressed': String(view.tab === v), onclick: () => { view.tab = v; page = ''; render(); } }, x, h('small', null, `${dn(a)} / ${a.length}`))))];
 }
@@ -447,13 +447,26 @@ function itemSheet(i, t) {
       tpl ? h('button', { class: 'btn danger wide', onclick: () => del([i.id, tpl.id]) }, 'この旅行と初期リストの両方から消す') : ''];
   });
 }
+function addSheet(t) {
+  const cats = S.all('cat', c => !S.get(`${t.id}:${c.id}`)), pick = new Set(), names = new Set(S.all('it', i => i.trip === t.id && !i.local).map(i => i.name)), tpls = c => S.all('tpl', x => x.cat === c.id && !x.local && !x.off);
+  sheet('アクティビティの追加', close => {
+    const save = h('button', { class: 'btn main wide', disabled: true, onclick: () => {
+      const out = [];
+      for (const c of cats) if (pick.has(c.id)) { const tc = `${t.id}:${c.id}`; out.push({ id: tc, k: 'tc', trip: t.id, cat: c.id, name: c.name, icon: c.icon, o: c.o }); for (const x of tpls(c)) if (!names.has(x.name)) names.add(x.name), out.push(fromTpl(t.id, tc, x)); }
+      S.put(...out); close(); render(); toast(`${cats.filter(c => pick.has(c.id)).map(c => c.name).join('・')}を足しました`, () => { S.remove(out.map(r => r.id)); render(); });
+    } }, '追加する');
+    return [h('p', { class: 'note' }, '選ぶと、その持ち物がこの旅行のリストに入ります。'),
+      GROUPS.concat([...new Set(cats.map(c => c.g))].filter(g => !GROUPS.includes(g))).filter(g => cats.some(c => c.g === g)).map(g => h('section', { class: 'plain' }, h('h2', null, g), h('div', { class: 'cats' }, cats.filter(c => c.g === g).map(c => h('label', { class: 'cat' }, h('input', { type: 'checkbox', onchange: e => { e.target.checked ? pick.add(c.id) : pick.delete(c.id); save.disabled = !pick.size; save.textContent = pick.size ? `${pick.size}つ追加する` : '追加する'; } }), h('span', null, h('i', null, c.icon), h('b', null, c.name), h('small', null, tpls(c).filter(x => !names.has(x.name)).length + '件'))))))),
+      h('button', { class: 'btn wide', onclick: () => { close(); catSheet(null, t); } }, '一覧にないものを自分で作る'), h('div', { class: 'stick' }, save)];
+  });
+}
 function catSheet(c, trip) {
   const p = { name: c?.name || '', icon: c?.icon || '📦', g: c?.g || '活動/アイテム', on: c?.on || 0 };
-  sheet(c ? 'カテゴリを直す' : 'カテゴリを足す', close => {
+  sheet(c ? 'カテゴリを直す' : trip ? '自分で作る' : 'カテゴリを足す', close => {
     const both = h('input', { type: 'checkbox', checked: true });
     return [h('div', { class: 'two' }, field('名前', h('input', { type: 'text', value: p.name, oninput: e => { p.name = e.target.value; } })), field('絵文字', h('input', { type: 'text', value: p.icon, maxlength: 8, oninput: e => { p.icon = e.target.value; } }))),
       field('グループ', h('select', { onchange: e => { p.g = e.target.value; } }, GROUPS.map(g => h('option', { value: g, selected: g === p.g }, g)))),
-      trip ? h('label', { class: 'row' }, both, '初期リストにも、このカテゴリを作る') : h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: !!p.on, onchange: e => { p.on = e.target.checked ? 1 : 0; } }), '新しい旅行で最初から選んでおく'),
+      trip ? h('label', { class: 'row' }, both, '次の旅行でも選べるようにする') : h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: !!p.on, onchange: e => { p.on = e.target.checked ? 1 : 0; } }), '新しい旅行で最初から選んでおく'),
       h('button', { class: 'btn main wide', onclick: () => {
         p.name = p.name.trim(); if (!p.name) return toast('名前を入れてください'); p.icon = p.icon.trim() || '📦';
         const id = c?.id || S.uid(), o = c?.o ?? nextO(S.all('cat')), out = [];

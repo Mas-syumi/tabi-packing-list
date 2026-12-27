@@ -78,3 +78,4 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weig
 /* 戻るボタンのない画面は、題名を右上のボタンと同じ行に置く */
 #app.top{margin-top:-54px}
 .fold{display:grid;place-items:center}.bagcard{margin-top:6px}
+.stick{position:sticky;bottom:0;background:#fff;padding:10px 0}
