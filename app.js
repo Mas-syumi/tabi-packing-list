@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import * as Y from './sync.js';
 import * as N from './net.js';
-import { SEED_CATS, SEED_LOCAL, SEED_BAGS, OLD_BAG_NAMES } from './seeds.js';
+import { SEED_CATS, SEED_LOCAL, SEED_BAGS, OLD_BAG_NAMES, packrRecords } from './seeds.js';
 import * as K from './pack.js';
 import { tripDays, diffDays, todayIso, addDays, calcQty, itemQty, withQty, ruleText, distanceKm, parseItems } from './logic.js';
 
@@ -140,6 +140,7 @@ function render() {
 
 /* ---------- はじめて ---------- */
 let pick = null;
+const addPackr = () => { const l = S.all('cat').length ? packrRecords(S.recs) : []; if (l.length) { S.accept(l); Y.markDirty(); } };
 function vSetup() {
   bar('はじめに', null);
   pick ||= new Set([...SEED_CATS.flatMap(c => c.items.map((x, i) => (x[2] ? null : c.key + i))), ...SEED_LOCAL.map((_, i) => 'local' + i)].filter(Boolean));
@@ -152,10 +153,10 @@ function vSetup() {
       (c.cand || '').split('、').filter(Boolean).forEach((x, i) => out.push({ id: `tpl-${c.key}-c${i}`, k: 'tpl', cat: 'cat-' + c.key, name: x, rule: 1, off: 1, o: 50 + i }));
     });
     SEED_LOCAL.forEach((x, i) => out.push({ id: `tpl-local-${i}`, k: 'tpl', cat: '', local: 1, name: x[0], rule: 1, off: pick.has('local' + i) ? 0 : 1, o: i + 1 }));
-    S.seed(out); pick = null; render();
+    S.seed(out); addPackr(); pick = null; render();
   };
   return [
-    h('section', { class: 'card pad' }, h('h2', null, '初期リストを選ぶ'), h('p', null, 'ローマ旅行のリストが土台です。使わないものをタップして外してください。外したものも無効のまま残るので、あとから戻せます。'),
+    h('section', { class: 'card pad' }, h('h2', null, '初期リストを選ぶ'), h('p', null, 'ローマ旅行のリストが土台です。使わないものをタップして外してください。外したものも無効のまま残るので、あとから戻せます。'), h('p', { class: 'note' }, 'ホテル・電車・キャンプなどには、パッカーと同じ持ち物が入ります。旅行でカテゴリを選んだときだけ、リストに出ます。'),
       Y.configured() ? h('button', { class: 'btn', onclick: Y.login }, '別の端末のデータをGoogleドライブから読み込む') : '',
       h('button', { class: 'btn', onclick: importFile }, 'バックアップファイルから戻す')),
     SEED_CATS.filter(c => c.items.length).map(c => h('section', { class: 'card pad' }, h('h3', null, c.icon + ' ' + c.name), h('div', { class: 'chips' }, c.items.map((x, i) => chip(c.key + i, x))))),
@@ -283,12 +284,14 @@ async function saveTrip(old) {
   if (old) for (const i of S.all('it', i => i.trip === id && !i.local && typeof i.rule === 'object')) if (!!i.rule.wash !== d.ws.has(i.id)) out.push({ ...i, rule: wash(i) });
   const had = old ? S.all('tc', x => x.trip === id) : [], kill = [];
   for (const x of had) if (!d.cats.has(x.cat)) kill.push(x.id, ...S.all('it', i => i.tc === x.id && !i.local).map(i => i.id));
-  for (const cid of d.cats) {
+  const names = new Set(old ? S.all('it', i => i.trip === id && !i.local && !kill.includes(i.id)).map(i => i.name) : []);
+  const order = [...d.cats].sort((x, y) => !!S.get(`${src?.id}:${y}`) - !!S.get(`${src?.id}:${x}`) || (S.get(y)?.on || 0) - (S.get(x)?.on || 0) || (S.get(x)?.o || 0) - (S.get(y)?.o || 0));
+  for (const cid of order) {
     const tcid = `${id}:${cid}`; if (had.some(x => x.id === tcid)) continue;
     const from = src && S.get(`${src.id}:${cid}`), c = from || S.get(cid); if (!c) continue;
     out.push({ id: tcid, k: 'tc', trip: id, cat: cid, name: c.name, icon: c.icon, o: c.o });
-    if (from) for (const i of S.all('it', i => i.tc === from.id && !i.local)) out.push({ ...i, rule: wash(i), id: S.uid() + out.length, trip: id, tc: tcid, done: 0, q: 0 });
-    else for (const t of S.all('tpl', t => t.cat === cid && !t.local && !t.off)) out.push(fromTpl(id, tcid, base0 ? t : { ...t, rule: wash(t) }));
+    if (from) for (const i of S.all('it', i => i.tc === from.id && !i.local)) names.add(i.name), out.push({ ...i, rule: wash(i), id: S.uid() + out.length, trip: id, tc: tcid, done: 0, q: 0 });
+    else for (const t of S.all('tpl', t => t.cat === cid && !t.local && !t.off)) if (!names.has(t.name)) names.add(t.name), out.push(fromTpl(id, tcid, base0 ? t : { ...t, rule: wash(t) }));
   }
   if (!old) {
     if (src) for (const i of S.all('it', i => i.trip === src.id && i.local)) out.push({ ...i, id: S.uid() + out.length, trip: id, tc: '', done: 0, q: 0 });
@@ -629,6 +632,7 @@ function vSettings() {
   const back = Y.receive();
   try { await S.openStore(); } catch { $('#app').textContent = 'この端末に保存できないため開けません。プライベートブラウズを切って開き直してください。'; return; }
   S.hooks({ error: () => toast('保存できませんでした。端末の空き容量を確かめてください'), change: () => { Y.markDirty(); later(); } });
+  addPackr();
   SEED_BAGS.forEach((b, i) => { const r = S.get('bag-seed-' + i); if (r?.name === OLD_BAG_NAMES[i]) S.patch(r.id, { name: b.name }); });
   addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); view.sort = false; view.q = null; if (!location.hash.startsWith('#trip')) view.tab = 'home'; render(); });
   addEventListener('scroll', onScroll, { passive: true });

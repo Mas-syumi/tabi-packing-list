@@ -24,3 +24,19 @@ test('削る案は大きい順で、大事なものは出さない', () => {
 test('初期リストの候補には全部、大きさの目安がある', () => { const miss = SEED_CATS.flatMap(c => c.items).map(x => x[0]).filter(n => !estimate({ name: n }).known); assert.deepEqual(miss, []); });
 test('香水と化粧水を飲み水と間違えない', () => { assert.equal(estimate({ name: '香水' }).v, .15); assert.equal(estimate({ name: '化粧水' }).v, .18); assert.equal(estimate({ name: 'アイマスク' }).g, 30); assert.equal(estimate({ name: 'マスク' }).g, 4); assert.equal(estimate({ name: '薬を飲む用の水' }).g, 520); });
 test('1枚着て1枚入れるときも、1つ減らす案を出す', () => { const s = suggest(plan([it('セーター', 2)], trip, bags)); assert.deepEqual([s[0].act, s[0].v], ['less', 3]); });
+test('パッカーの持ち物を足しても、消した・直した・自分で足したものは変わらない', async () => {
+  const { packrRecords } = await import('../seeds.js');
+  const recs = new Map([
+    { id: 'cat-train', k: 'cat', u: 1 }, { id: 'cat-ship', k: 'cat', u: 5, del: 1 }, { id: 'cat-car', k: 'cat', u: 1 }, { id: 'cat-bus', k: 'cat', u: 1 },
+    { id: 'x1', k: 'tpl', cat: 'cat-train', name: '本', rule: 3, off: 1, u: 99 }, { id: 'tpl-train-c0', k: 'tpl', cat: 'cat-train', name: 'きっぷ・ICカード', off: 1, u: 1 },
+    { id: 'tpl-car-c0', k: 'tpl', cat: 'cat-car', name: '運転免許証', off: 1, u: 1 }, { id: 'tpl-bus-0', k: 'tpl', cat: 'cat-bus', name: '耳せん', off: 1, u: 1 },
+  ].map(r => [r.id, r]));
+  const out = packrRecords(recs), by = c => out.filter(r => r.cat === 'cat-' + c).map(r => r.name);
+  assert.deepEqual(by('train'), ['水筒', '電車のチケット']); assert.equal(out.find(r => r.name === '電車のチケット').id, 'tpl-train-c0');
+  assert.deepEqual(by('ship'), []); assert.equal(out.find(r => r.id === 'tpl-car-c0').off, 0); assert.ok(!by('bus').includes('耳せん'));
+  assert.equal(by('camp').length, 17); assert.equal(by('cruise').length, 10); assert.equal(by('bike').length, 12);
+  assert.deepEqual(['winter', 'golf', 'cycle', 'gym', 'dinner'].map(k => by(k).length), [20, 12, 12, 9, 5]);
+  assert.equal(new Set(out.map(r => r.id)).size, out.length);
+  assert.deepEqual(out.filter(r => r.k === 'tpl' && !estimate(r).known).map(r => r.name), []);
+  out.forEach(r => recs.set(r.id, r)); assert.equal(packrRecords(recs).length, 0);
+});
