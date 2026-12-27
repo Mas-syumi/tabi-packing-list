@@ -105,3 +105,8 @@ test('シャンプー類は初期リストも旅行も現地で買うものへ�
   const it = (id, name, done, local = 0) => ({ id, k: 'it', trip: 't', tc: local ? '' : 't:cat-toilet', name, done, local, o: 1, u: 5 }), r = new Map([{ id: 't', k: 'trip', u: 5 }, it('a', 'シャンプー', 0), it('b', 'ボディソープ', 1), it('c', '洗剤', 0, 1)].map(x => [x.id, x]));
   localRecords(r).forEach(x => r.set(x.id, x)); assert.deepEqual(loc(r), ['洗剤', 'シャンプー']); assert.equal(r.get('a').tc, ''); assert.equal(localRecords(r).length, 0);
 });
+test('マスクは1枚を着けていき、残りは日数より1つ少なくトランクへ', async () => {
+  const { itemQty, ruleText } = await import('../logic.js'), { estimate } = await import('../pack.js'), r = { per: 1, plus: -1 };
+  assert.equal(itemQty({ rule: r }, { start: '2031-12-29', end: '2032-01-04' }), 6); assert.equal(itemQty({ rule: r }, { start: '2031-12-29', end: '2031-12-29' }), 1); assert.equal(ruleText(r), '1日1つ・1つ少なく');
+  assert.equal(estimate({ name: 'マスク' }).wear, true); assert.equal(estimate({ name: 'マスク（予備）' }).to, 'c'); assert.equal(estimate({ name: '薬（予備+目薬）' }).to, 'c'); assert.equal(estimate({ name: '常備薬' }).to, 'h'); assert.equal(estimate({ name: 'アイマスク' }).wear, false);
+});

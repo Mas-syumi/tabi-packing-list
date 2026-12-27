@@ -24,7 +24,7 @@ export function withQty(item, trip, n) {
 }
 export function ruleText(rule) {
   if (typeof rule !== 'object' || !rule) return Number(rule) > 1 ? `${rule}個` : '';
-  return (rule.per > 1 ? `${rule.per}日に1つ` : '1日1つ') + (rule.plus > 0 ? `＋予備${rule.plus}` : '') + (rule.max > 0 ? `・最大${rule.max}` : '');
+  return (rule.per > 1 ? `${rule.per}日に1つ` : '1日1つ') + (rule.plus > 0 ? `＋予備${rule.plus}` : rule.plus < 0 ? `・${-rule.plus}つ少なく` : '') + (rule.max > 0 ? `・最大${rule.max}` : '');
 }
 
 // 端末間の合流：記録1件ごとに、更新時刻 u の新しいほうを採る。削除も del:1 の記録として残すので復活しない
