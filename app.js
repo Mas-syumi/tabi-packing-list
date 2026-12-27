@@ -693,7 +693,7 @@ function vSettings() {
   return [h('section', { class: 'card pad set' }, h('h3', null, '同期'), link),
   h('section', { class: 'card pad set' }, h('h3', null, '新しい旅行のとき'), h('div', { class: 'field' }, h('span', null, '洗濯'), h('div', { class: 'row' }, seg([[0, 'しない'], [1, 'する']], s.wash ? 1 : 0, v => { setSettings({ wash: v ? 4 : 0 }); dw(); }), washBox)),
     placeInput(s.home?.name || '', '', p => { if (p.lat != null) setSettings({ home: { name: p.name, lat: p.lat, lon: p.lon } }); else if (!p.name) setSettings({ home: null }); }, '出発地（旅行先までの距離に使います）', '例：東京')),
-  h('section', { class: 'card rows1' }, h('button', { class: 'setrow', onclick: () => go('bags') }, 'カバンの登録・変更', h('span', null, '›')), h('button', { class: 'setrow', onclick: () => go('master') }, '初期リストの編集', h('span', null, '›'))),
+  h('section', { class: 'card rows1' }, h('button', { class: 'setrow', onclick: () => go('bags') }, 'カバンの登録・変更', h('span', null, '›'))),
   h('details', { class: 'card pad set' }, h('summary', null, 'バックアップ'), btn('ファイルに保存', () => { const a = h('a', { href: URL.createObjectURL(new Blob([Y.dump()], { type: 'application/json' })), download: `旅のパッキングリスト-${todayIso()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }), btn('ファイルから取り込む', importFile), h('p', { class: 'note' }, '取り込みは今のデータに合流します。同じ項目は新しいほうが残ります。')),
   h('p', { class: 'note' }, '天気：Open-Meteo（CC BY 4.0）　地名と写真：Wikipedia / Wikimedia Commons'), ver];
 }
