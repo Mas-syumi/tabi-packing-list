@@ -152,7 +152,7 @@ let page = '', view = { tab: 'home', left: false, q: null, shut: new Set() }, dr
 const go = p => { location.hash = p; };
 let big = '';
 function bar(title, back, ...right) {
-  big = title; $('#app').classList.toggle('top', back == null);
+  big = title; $('#app').classList.toggle('top', back == null); $('#bar').classList.toggle('home', back == null);
   $('#bar').replaceChildren(h('div', { class: 'in' }, back != null ? h('button', { class: 'ic', 'aria-label': '戻る', onclick: () => (typeof back === 'function' ? back() : go(back)) }, '‹') : '', h('span', { class: 'mini', 'aria-hidden': 'true' }, title), ...right));
   document.title = title === '旅行' ? '旅のパッキングリスト' : `${title}｜旅のパッキングリスト`;
 }
