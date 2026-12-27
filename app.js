@@ -220,11 +220,13 @@ function render() {
   else body = vHome();
   shownNeed = needLogin();
   const typed = same ? [...document.querySelectorAll('[data-add]')].filter(e => e.value).map(e => [e.dataset.add, e.value]) : []; // 足す前の書きかけは残す
+  const dets = () => [...document.querySelectorAll('#app details')], opened = same ? dets().map(d => d.open) : []; // 開いてある欄は、描き直しても開いたままにする
   const hi = () => { const e = $('.syncw'); return e ? e.offsetHeight + 12 : 0; }, was = hi();
   const warn = needLogin() && !['new', 'edit', 'settings'].includes(p) ? h('button', { class: 'syncw', onclick: login }, '同期が止まっています。「同期する」を押してね') : '';
   const unsaved = S.stuck() ? h('button', { class: 'syncw', onclick: () => S.flush() }, 'この端末に保存できていない変更があります。閉じずに、ここを押してください') : '';
   $('#app').replaceChildren(h('h1', { class: 'big' }, big), unsaved, warn, ...[body].flat(3).filter(Boolean)); if (view.q) filter();
   typed.forEach(([k, v]) => { const e = [...document.querySelectorAll('[data-add]')].find(x => x.dataset.add === k); if (e) e.value = v; });
+  if (dets().length === opened.length) dets().forEach((d, i) => { if (opened[i]) d.open = true; });
   showWx(); // 天気の高さが決まってから位置を合わせる。あとから入ると、そのぶん画面がずれる
   scrollTo(0, same ? y + (y > 46 ? hi() - was : 0) : 0); onScroll();
 }
@@ -488,7 +490,7 @@ function vTrip(t) {
       : tcs.map((c, k) => {
         const a = home.filter(i => i.tc === c.id), s = show(a), shut = view.shut.has(c.id) && !view.q;
         let sec; const back = () => { const e = document.querySelector(`[data-tc="${c.id}"]`); if (e) scrollBy(0, e.getBoundingClientRect().top - 130); };
-        sec = h('section', { class: 'sect', 'data-sort': '', 'data-tc': c.id }, hold(h('div', { class: 'cath' }, h('i', null, c.icon), h('h2', null, c.name), h('span', { class: 'cnt' + (a.length && dn(a) === a.length ? ' full' : '') }, `${dn(a)} / ${a.length}`), h('button', { class: 'ic', 'aria-label': `${c.name}のメニュー`, onclick: () => tcMenu(c, a, t) }, svgIc('dots')), h('button', { class: 'ic', 'aria-label': c.name, 'aria-expanded': String(!shut), onclick: () => { shut ? view.shut.delete(c.id) : view.shut.add(c.id); render(); } }, shut ? '﹀' : '︿'), view.q != null ? '' : grip(() => sec, tcs, k, tcs, back)), tcs, k, tcs, () => sec, back),
+        sec = h('section', { class: 'sect', 'data-sort': '', 'data-tc': c.id }, hold(h('div', { class: 'cath' }, h('i', null, c.icon), h('h2', null, c.name), h('span', { class: 'cnt' + (a.length && dn(a) === a.length ? ' full' : '') }, `${dn(a)} / ${a.length}`), h('button', { class: 'ic', 'aria-label': `${c.name}のメニュー`, onclick: () => tcMenu(c, a, t) }, svgIc('dots')), h('button', { class: 'ic', 'aria-label': c.name, 'aria-expanded': String(!shut), onclick: () => { shut ? view.shut.delete(c.id) : view.shut.add(c.id); render(); } }, chev(!shut)), view.q != null ? '' : grip(() => sec, tcs, k, tcs, back)), tcs, k, tcs, () => sec, back),
           shut ? '' : [h('div', { class: 'rows' }, s.map((i, n) => row(i, s, n, a))), add(c.id, false)]); return sec;
       }),
     !local ? h('button', { class: 'btn line wide', onclick: () => addSheet(t) }, '＋ アクティビティの追加') : '', local ? '' : packCard(t),
@@ -504,6 +506,8 @@ const ICONS = {
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/><circle cx="12" cy="12" r="6.6"/>',
 };
 const svgIc = k => { const s = document.createElement('span'); s.className = 'fold'; s.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`; return s; };
+// 右向きは、開くか別の画面へ進む印。その場で開いているあいだは下を向く
+const chev = open => h('span', { class: 'chev' + (open ? ' dn' : ''), 'aria-hidden': 'true' });
 const icSearch = () => { const s = document.createElement('span'); s.className = 'mag'; return s; };
 const filter = () => { const q = (view.q || '').trim().toLowerCase(); document.querySelectorAll('.item[data-n]').forEach(e => { e.hidden = !!q && !e.dataset.n.toLowerCase().includes(q); }); document.querySelectorAll('.sect').forEach(s => { s.hidden = !!q && !s.querySelector('.item:not([hidden])'); }); };
 function tcMenu(c, items, t) {
@@ -651,9 +655,9 @@ function sizeInput(i, t, p) {
       h('div', { class: 'field' }, h('span', null, '着ていく・身につける数'), stepper(worn0, 0, v => { p.worn = v; }, '着ていく数'))] : '');
 }
 function packCard(t) {
-  if (!tripBags(t).length) return h('button', { class: 'bagcard', onclick: () => go('pack/' + t.id) }, h('i', null, '🧳'), h('span', null, h('b', null, 'カバンを選ぶ'), h('small', null, '全部入るか、何を削るかを見られます')), '›');
+  if (!tripBags(t).length) return h('button', { class: 'bagcard', onclick: () => go('pack/' + t.id) }, h('i', null, '🧳'), h('span', null, h('b', null, 'カバンを選ぶ'), h('small', null, '全部入るか、何を削るかを見られます')), chev());
   const p = tripPlan(t), v = K.verdict(p);
-  return h('button', { class: 'bagcard ' + v.level, onclick: () => go('pack/' + t.id) }, h('i', null, '🧳'), h('span', null, h('b', null, headline(v, p)), h('small', null, `お土産に使える空き 約${L1(v.free)}L`)), '›');
+  return h('button', { class: 'bagcard ' + v.level, onclick: () => go('pack/' + t.id) }, h('i', null, '🧳'), h('span', null, h('b', null, headline(v, p)), h('small', null, `お土産に使える空き 約${L1(v.free)}L`)), chev());
 }
 const headline = (v, p) => (v.over.length ? `入りきりません（約${L1(v.over.reduce((s, o) => s + o.used - o.cap, 0))}L 多い）` : p.lost.length ? '入れるカバンがないものがあります' : v.heavy.length ? `重さがこえます（${kg(v.heavy.reduce((s, o) => s + o.g - o.bag.limit * 1000, 0))}kg 多い）` : v.tight.length ? `入りますが、空きが目標より約${L1(v.tight.reduce((s, o) => s + o.used - o.target, 0))}L 少ないです` : 'きれいに入る見込みです');
 const ACT = {
@@ -729,7 +733,7 @@ function vMaster(id) {
   const tpls = x => S.all('tpl', t => (x === 'local' ? t.local : t.cat === x && !t.local)), cats = S.all('cat');
   if (id === 'local' || S.get(id)) return vMasterCat(id, tpls(id));
   bar('初期リストの編集', '', syncBtn(), h('button', { class: 'ic', 'aria-label': 'カテゴリを足す', onclick: () => catSheet(null) }, svgIc('plus')));
-  const line = (x, icon, name, sub, l, n) => { const a = tpls(x), on = a.filter(t => !t.off).length; const el = h('div', { class: 'mrow', 'data-sort': '' }, h('button', { class: 'nm', onclick: () => go('master/' + x) }, h('i', null, icon), h('span', null, h('b', null, name), h('small', null, `${on}件${a.length > on ? `（ほかに候補${a.length - on}件）` : ''}${sub}`))), x === 'local' ? '' : h('button', { class: 'ic', 'aria-label': `${name}のメニュー`, onclick: () => catSheet(S.get(x)) }, svgIc('dots')), h('span', { class: 'arr', 'aria-hidden': 'true' }, '›'), l ? grip(() => el, l, n, cats) : ''); return x === 'local' ? el : swipe(hold(el, l, n, cats), () => drop(S.get(x), a)); };
+  const line = (x, icon, name, sub, l, n) => { const a = tpls(x), on = a.filter(t => !t.off).length; const el = h('div', { class: 'mrow', 'data-sort': '' }, h('button', { class: 'nm', onclick: () => go('master/' + x) }, h('i', null, icon), h('span', null, h('b', null, name), h('small', null, `${on}件${a.length > on ? `（ほかに候補${a.length - on}件）` : ''}${sub}`))), x === 'local' ? '' : h('button', { class: 'ic', 'aria-label': `${name}のメニュー`, onclick: () => catSheet(S.get(x)) }, svgIc('dots')), chev(), l ? grip(() => el, l, n, cats) : ''); return x === 'local' ? el : swipe(hold(el, l, n, cats), () => drop(S.get(x), a)); };
   const off = S.all('tpl', x => x.off && !x.local && S.get(x.cat));
   const gone = () => [...defaults().values()].filter(r => r.k === 'cat' && !S.get(r.id));
   return [
@@ -794,11 +798,11 @@ function vSettings() {
       : [Y.ready() || !navigator.onLine ? h('p', null, navigator.onLine ? `自動で同期しています（最後：${when}）` : `オフラインです。つながったら同期します（最後：${when}）`) : [h('p', null, `Googleのログインが切れたので、同期が止まっています（最後：${when}）`), btn('ログインして同期を再開', login, 'main')], syncErr ? h('p', { class: 'err' }, syncErr) : '',
         h('details', null, h('summary', null, '同期の操作'), Y.ready() ? btn('今すぐ同期', () => doSync(true)) : '', bk(), btn('この端末の同期をやめる', () => { Y.unlink(); render(); toast('この端末の同期をやめました。データは残っています'); }))];
   return [h('section', { class: 'card pad set' }, h('h3', null, '同期'), link, Y.configured() && Y.linked() ? '' : h('details', null, h('summary', null, 'バックアップ'), bk())),
-  h('section', { class: 'card pad set' }, h('h3', null, '新しい旅行のとき'), h('div', { class: 'field' }, h('span', null, '洗濯'), h('div', { class: 'row' }, seg([[0, 'しない'], [1, 'する']], s.wash ? 1 : 0, v => { setSettings({ wash: v ? 4 : 0 }); dw(); }), washBox)),
-    placeInput(s.home?.name || '', '', p => setSettings({ home: homeRec(p) }), '出発地', '例：東京', '候補を選ぶと、旅行先までの距離が出ます')),
   h('section', { class: 'card pad set' }, h('h3', null, '画面の色'), seg([['', '自動'], ['light', 'ライト'], ['dark', 'ダーク']], window.theme(), v => window.theme(v))),
+  h('details', { class: 'card set' }, h('summary', null, '新しい旅行のとき'), h('div', { class: 'in' }, h('div', { class: 'field' }, h('span', null, '洗濯'), h('div', { class: 'row' }, seg([[0, 'しない'], [1, 'する']], s.wash ? 1 : 0, v => { setSettings({ wash: v ? 4 : 0 }); dw(); }), washBox)),
+    placeInput(s.home?.name || '', '', p => setSettings({ home: homeRec(p) }), '出発地', '例：東京', '候補を選ぶと、旅行先までの距離が出ます'))),
   badgeBox(),
-  h('section', { class: 'card rows1' }, h('button', { class: 'setrow', onclick: () => go('bags') }, 'カバンの登録・変更', h('span', null, '›'))),
+  h('section', { class: 'card rows1' }, h('button', { class: 'setrow', onclick: () => go('bags') }, 'カバンの登録・変更', chev())),
   h('p', { class: 'note' }, '天気：Open-Meteo（CC BY 4.0）　地名と写真：Wikipedia / Wikimedia Commons'), ver];
 }
 
