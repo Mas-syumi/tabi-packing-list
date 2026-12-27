@@ -258,7 +258,7 @@ function vForm(trip, id) {
   const nights = h('p', { class: 'nights' }), save = h('button', { class: 'btn main', onclick: () => saveTrip(trip) }, trip ? '保存する' : '旅行の作成'), next = h('button', { class: 'btn main', onclick: () => { d.step = 2; page = ''; render(); } }, 'アクティビティの選択');
   const ok = () => {
     const good = d.start && d.end && d.end >= d.start;
-    nights.textContent = good ? stay(d) + (diffDays(d.start, d.end) > 365 ? '（日付を確かめてください）' : '') : d.start && d.end ? '帰る日が出発日より前になっています' : '日程を入れると泊数が出ます';
+    nights.textContent = good ? stay(d) + (diffDays(d.start, d.end) > 365 ? '（日付を確かめてください）' : '') : d.start && d.end ? '帰る日が出発日より前になっています' : '';
     next.disabled = !(good && d.name.trim()); drawList();
   };
   const sD = h('input', { type: 'date', value: d.start, oninput: e => { d.start = e.target.value; if (d.start && (!d.end || d.end < d.start)) { d.end = d.start; eD.value = d.end; } ok(); } });
@@ -268,10 +268,17 @@ function vForm(trip, id) {
   const cand = (base ? S.all('it', i => i.trip === base.id && !i.local) : S.all('tpl', t => !t.off && !t.local && S.get(t.cat))).filter(i => typeof i.rule === 'object');
   d.ws ||= new Set(cand.filter(i => i.rule.wash).map(i => i.id));
   const washN = h('span', null), washL = h('div', { class: 'field' });
-  const drawList = () => washL.replaceChildren(...(d.wash && cand.length ? [h('span', null, '洗濯するもの（この旅行）'), h('div', { class: 'chips' }, cand.map(i => {
-    const n = h('small'), say = () => { n.textContent = d.start && d.end >= d.start ? itemQty({ rule: { ...i.rule, wash: d.ws.has(i.id) ? 1 : 0 }, q: trip ? i.q : 0 }, d) + '個' : ''; }; say();
-    return h('label', { class: 'chip' }, h('input', { type: 'checkbox', checked: d.ws.has(i.id), onchange: e => { e.target.checked ? d.ws.add(i.id) : d.ws.delete(i.id); say(); } }), h('span', null, i.name, n));
-  })), h('small', null, '選んだものだけ、用意する日数分に減らします。選ばないものは旅行の日数で数えます。')] : []));
+  // 普段はたたんでおき、選んであるものだけ見せる。同じ名前は1つにまとめ、選んだカテゴリの中の、洗えるものだけを出す
+  const byName = new Map(); let washOpen = false;
+  for (const i of cand) if (!/マスク/.test(i.name) && d.cats.has(base ? S.get(i.tc)?.cat : i.cat)) byName.set(i.name, [...(byName.get(i.name) || []), i]);
+  const drawList = () => {
+    if (!d.wash || !byName.size) return washL.replaceChildren();
+    const sum = h('span', { class: 'washn' }), tell = () => { sum.textContent = [...byName].filter(([, l]) => d.ws.has(l[0].id)).map(([n]) => n).join('・') || 'なし'; }; tell();
+    washL.replaceChildren(h('details', { class: 'washd', open: washOpen, ontoggle: e => { washOpen = e.currentTarget.open; } }, h('summary', null, h('span', null, '洗うもの'), sum), h('div', { class: 'chips' }, [...byName].map(([name, l]) => {
+      const i = l[0], n = h('small'), say = () => { n.textContent = d.start && d.end >= d.start ? itemQty({ rule: { ...i.rule, wash: d.ws.has(i.id) ? 1 : 0 }, q: trip ? i.q : 0 }, d) + '個' : ''; }; say();
+      return h('label', { class: 'chip' }, h('input', { type: 'checkbox', checked: d.ws.has(i.id), onchange: e => { l.forEach(x => (e.target.checked ? d.ws.add(x.id) : d.ws.delete(x.id))); say(); tell(); } }), h('span', null, name, n));
+    }))));
+  };
   const drawWash = () => { washN.replaceChildren(...(d.wash ? [stepper(d.wash, 1, v => { d.wash = v; drawList(); }, '用意する日数'), ' 日分を用意'] : [])); drawList(); };
   drawWash();
   const cats = S.all('cat'), extra = base ? S.all('tc', x => x.trip === base.id && !S.get(x.cat)) : [];
@@ -280,9 +287,9 @@ function vForm(trip, id) {
   const groups = [...new Set([...GROUPS, ...cats.map(c => c.g)])].filter(g => cats.some(c => c.g === g));
   const olds = S.all('trip').sort((a, b) => (a.start < b.start ? 1 : -1));
   if (d.step === 1) { setTimeout(ok); return [h('section', { class: 'plain' },
-    !trip && olds.length ? field('もとにするリスト', h('select', { onchange: e => { const keep = draft; go(e.target.value ? 'new/' + e.target.value : 'new'); const b = S.get(e.target.value); if (keep.name) draft = { ...keep, ws: null, from: b?.id || '', key: '#' + (b ? 'new/' + b.id : 'new'), wash: b ? b.wash || 0 : keep.wash, cats: new Set(b ? S.all('tc', x => x.trip === b.id).map(x => x.cat) : S.all('cat', c => c.on).map(c => c.id)) }; } }, h('option', { value: '' }, '初期リスト'), olds.map(t => h('option', { value: t.id, selected: src?.id === t.id }, `${t.name}（${t.start.slice(0, 4)}年${md(t.start)}）のコピー`)))) : '',
     place, h('div', { class: 'two' }, field('出発', sD), field('帰る日', eD)), nights,
-    h('div', { class: 'field' }, h('span', null, '洗濯'), h('div', { class: 'row' }, seg([[0, 'しない'], [1, 'する']], d.wash ? 1 : 0, v => { d.wash = v ? settings().wash || 4 : 0; drawWash(); }), washN)), washL), h('div', { class: 'stick' }, next)]; }
+    h('div', { class: 'field' }, h('span', null, '洗濯'), h('div', { class: 'row' }, seg([[0, 'しない'], [1, 'する']], d.wash ? 1 : 0, v => { d.wash = v ? settings().wash || 4 : 0; drawWash(); }), washN)), washL,
+    !trip && olds.length ? field('もとにするリスト', h('select', { onchange: e => { const keep = draft; go(e.target.value ? 'new/' + e.target.value : 'new'); const b = S.get(e.target.value); if (keep.name) draft = { ...keep, ws: null, from: b?.id || '', key: '#' + (b ? 'new/' + b.id : 'new'), wash: b ? b.wash || 0 : keep.wash, cats: new Set(b ? S.all('tc', x => x.trip === b.id).map(x => x.cat) : S.all('cat', c => c.on).map(c => c.id)) }; } }, h('option', { value: '' }, '初期リスト'), olds.map(t => h('option', { value: t.id, selected: src?.id === t.id }, `${t.name}（${t.start.slice(0, 4)}年${md(t.start)}）のコピー`)))) : ''), h('div', { class: 'stick' }, next)]; }
   return [groups.map(g => h('section', { class: 'plain' }, h('h2', null, g), h('div', { class: 'cats' }, cats.filter(c => c.g === g).map(c => chip(c.id, c.icon, c.name, count(c) + '件'))))),
     extra.length ? h('section', { class: 'plain' }, h('h2', null, 'この旅行だけのカテゴリ'), h('div', { class: 'cats' }, extra.map(x => chip(x.cat, x.icon, x.name, '')))) : '',
     S.all('bag').length ? h('section', { class: 'plain' }, h('h2', null, '持っていくカバン'), h('div', { class: 'cats one' }, S.all('bag').map(b => bagChip(b, d.bags)))) : '',
