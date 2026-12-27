@@ -47,10 +47,10 @@ test('使わないカテゴリは中の項目ごと消え、戻したものは�
   const { defaults: D, dropRecords } = await import('../seeds.js'), m = D();
   const run = () => { const d = dropRecords(m); d.forEach(r => m.set(r.id, r)); return d; };
   const n = () => [...m.values()].filter(r => r.k === 'cat' && !r.del).length;
-  assert.equal(n(), 29); assert.ok(run().length > 14); assert.equal(n(), 15); assert.equal(run().length, 0);
+  assert.equal(n(), 31); assert.ok(run().length > 14); assert.equal(n(), 17); assert.equal(run().length, 0);
   assert.ok([...m.values()].filter(r => r.k === 'tpl' && !r.del && !r.local).every(r => !m.get(r.cat).del));
   D().forEach(r => { if (r.id === 'cat-baby' || r.cat === 'cat-baby') m.set(r.id, { ...r, u: Date.now() + 1e6 }); });
-  assert.equal(run().length, 0); assert.equal(n(), 16);
+  assert.equal(run().length, 0); assert.equal(n(), 18);
 });
 test('はじめて開いた端末が先に同期しても、旅の見直しは止まらない', async () => {
   const { defaults: D, tuneRecords } = await import('../seeds.js'), m = D(), T = 'my5aq0zj38swnf', tc = T + ':cat-wear';
@@ -81,4 +81,12 @@ test('ホテルの「予約」を「予約確認書」に直し、直したあ�
   assert.ok(names().includes('予約確認書') && !names().includes('予約'));
   m.set('x', { id: 'x', k: 'it', name: '予約', done: 1, u: 9 }); const l = nameRecords(m); assert.deepEqual(l, [{ id: 'x', k: 'it', name: '予約確認書', done: 1, u: 10 }]);
   l.forEach(r => m.set(r.id, r)); assert.equal(nameRecords(m).length, 0); assert.ok(!packrRecords(m).some(r => r.name === '予約'));
+});
+test('必需品を3つに分けるのは一度だけで、チェックや数は変えない', async () => {
+  const { defaults: D, splitRecords, packrRecords } = await import('../seeds.js'), m = D(), cat = n => [...m.values()].find(r => r.k === 'tpl' && !r.del && r.name === n)?.cat;
+  assert.deepEqual(['メガネ', '財布', '常備薬', '携帯電話の充電器', '傘'].map(cat), ['cat-body', 'cat-carry', 'cat-carry', 'cat-must', 'cat-must']);
+  assert.equal(splitRecords(new Map(m)).length, 0);
+  const T = 't1', tc = T + ':cat-must', r = new Map([{ id: T, k: 'trip' }, { id: tc, k: 'tc', trip: T, cat: 'cat-must', name: '必需品', icon: '🎒', o: 1 }, { id: 'a', k: 'it', trip: T, tc, name: '時計', done: 1, rule: 1 }, { id: 'b', k: 'it', trip: T, tc, name: '時計の充電器', rule: 2 }].map(x => [x.id, { ...x, u: 9e12 }]));
+  splitRecords(r).forEach(x => r.set(x.id, x));
+  assert.equal(r.get('a').tc, T + ':cat-body'); assert.equal(r.get('a').done, 1); assert.equal(r.get('b').tc, tc); assert.ok(!r.has(T + ':cat-carry')); assert.equal(splitRecords(r).length, 0);
 });

@@ -98,10 +98,29 @@ export function defaults() {
   packrRecords(m).forEach(r => m.set(r.id, r));
   tuneRecords(m, true).forEach(r => r.k !== 'mark' && m.set(r.id, { ...r, u: 1 }));
   nameRecords(m).forEach(r => m.set(r.id, { ...r, u: 1 }));
+  splitRecords(m, true).forEach(r => r.k !== 'mark' && m.set(r.id, { ...r, u: 1 }));
   return m;
 }
 // 分かりにくい名前を直す。ホテルの「予約」は予約確認書のこと
 export const nameRecords = recs => [...recs.values()].filter(r => !r.del && r.name === '予約' && (r.k === 'tpl' || r.k === 'it')).map(r => ({ ...r, name: '予約確認書', u: r.u + 1 }));
+// 「必需品」を3つに分ける（2026-12-27）。身につけるもの・携帯品（持ち歩くバッグ）・必需品（トランク）。
+// 一度だけ。どれにも当たらないものは、なくすと困るので携帯品へ。旅行がまだない端末では印を付けない（tuneRecords と同じ理由）
+const SPLIT_AT = 1798349348862, SPLIT = [['cat-body', '身につけるもの', '⌚', -.7], ['cat-carry', '携帯品', '👜', -.4]];
+const splitTo = n => (/充電器|傘|エコバッグ|グッズ/.test(n) ? null : /メガネ|時計|Watch|サングラス|マスク|ジュエリー/.test(n) ? 'cat-body' : 'cat-carry');
+export function splitRecords(recs, first = [...recs.values()].some(r => r.k === 'trip' && !r.del)) {
+  if (!first || recs.has('seed-split-1')) return [];
+  const out = [{ id: 'seed-split-1', k: 'mark', u: SPLIT_AT }], live = [...recs.values()].filter(r => !r.del), must = recs.get('cat-must');
+  const put = r => out.push({ ...r, u: Math.max(SPLIT_AT, (recs.get(r.id)?.u || 0) + 1) }), face = c => ({ ...c, icon: c.icon === '🎒' ? '🧳' : c.icon });
+  if (must && !must.del) {
+    put(face(must)); SPLIT.forEach(([id, name, icon, d]) => put({ ...must, id, name, icon, o: must.o + d }));
+    live.filter(r => r.k === 'tpl' && r.cat === 'cat-must' && !r.local && splitTo(r.name)).forEach(r => put({ ...r, cat: splitTo(r.name) }));
+  }
+  for (const tc of live.filter(r => r.k === 'tc' && r.cat === 'cat-must')) {
+    const mine = live.filter(r => r.k === 'it' && r.tc === tc.id && !r.local); put(face(tc));
+    for (const [cat, name, icon, d] of SPLIT) { const l = mine.filter(r => splitTo(r.name) === cat), id = tc.trip + ':' + cat; if (l.length) put({ ...tc, id, cat, name, icon, o: tc.o + d }); l.forEach(r => put({ ...r, tc: id })); }
+  }
+  return out;
+}
 // 使わないと決めたカテゴリ（2026-12-27）。DROP_AT より前の記録だけを消すので、「消したカテゴリを戻す」で戻したものはそのまま残る
 const DROP = ['camp', 'cruise', 'second', 'bike', 'ship', 'beach', 'pool', 'winter', 'golf', 'cycle', 'gym', 'hike', 'fes', 'baby'].map(k => 'cat-' + k), DROP_AT = 1798345775444;
 export function dropRecords(recs) {
