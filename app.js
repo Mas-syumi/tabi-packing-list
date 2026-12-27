@@ -491,18 +491,20 @@ function ruleInput(rule, trip, on) {
 }
 function itemSheet(i, t) {
   // t があれば旅行の項目、なければ初期リストの項目。旅行の側からは初期リストに触らない
+  i = S.get(i.id) || i; // 一覧を描いたあとに数が変わっていることがある
   const p = { name: i.name, rule: i.rule, local: i.local ? 1 : 0, q: i.q || 0 }, catKey = t ? 'tc' : 'cat'; p[catKey] = i[catKey] || '';
   const cats = t ? S.all('tc', x => x.trip === t.id) : S.all('cat');
   sheet(t ? '持ち物を直す' : '初期リストの項目を直す', close => {
     const catF = field('カテゴリ', h('select', { onchange: e => { p[catKey] = e.target.value; } }, cats.map(c => h('option', { value: c.id, selected: c.id === p[catKey] }, `${c.icon} ${c.name}`)))); catF.hidden = !!p.local;
     const manual = h('div'), drawQ = () => manual.replaceChildren(...(t && typeof p.rule === 'object' ? [h('div', { class: 'field' }, h('span', null, 'この旅行だけ数を変える'), h('div', { class: 'row' }, seg([[0, '計算どおり'], [1, '自分で決める']], p.q ? 1 : 0, v => { p.q = v ? calcQty(p.rule, t) : 0; drawQ(); }), p.q ? stepper(p.q, 1, v => { p.q = v; }, '個数') : ''))] : []));
     const rule = ruleInput(p.rule, t, r => { const was = typeof p.rule; p.rule = r; if (typeof r !== 'object') p.q = 0; if (was !== typeof r) drawQ(); }); drawQ();
-    const size = sizeInput(i, t, p);
+    const size = sizeInput(i, t, p), p0 = structuredClone(p);
     const save = () => {
       p.name = p.name.trim(); if (!p.name) return toast('名前を入れてください');
       if (!p.local && !p[catKey]) p[catKey] = cats[0]?.id || '';
       const moved = !!p.local !== !!i.local || p[catKey] !== (i[catKey] || '');
-      const out = [{ ...i, ...p, o: moved ? nextO(S.all(i.k, x => (!t || x.trip === t.id) && !!x.local === !!p.local && (p.local || x[catKey] === p[catKey]))) : i.o }];
+      const now = S.get(i.id), ch = Object.fromEntries(Object.entries(p).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(p0[k]))); // 直した所だけ書く。開いているあいだに同期で届いた変更を消さない
+      const base = now && !now.del ? now : i, out = [{ ...base, ...ch, o: moved ? nextO(S.all(i.k, x => (!t || x.trip === t.id) && !!x.local === !!p.local && (p.local || x[catKey] === p[catKey]))) : base.o }];
       S.put(...out); close();
     };
     const del = ids => { const un = S.remove(ids); close(); toast(`「${i.name}」を消しました`, un); };
@@ -724,7 +726,8 @@ async function doSync(loud, quiet) {
   if (syncing || !Y.ready()) return; syncing = true; if (!quiet) render(); const was = syncErr; let fresh = !quiet;
   // 書いた直後に、もう1台が古い内容で上書きすることがある。少し待って見に行き、消えていたら入れ直す（同時にならないよう、待ち時間は端末ごとにずらす）
   try { const r = await Y.sync(); syncErr = ''; if (r.changed) fresh = true; clearTimeout(checkT); if (r.wrote) checkT = setTimeout(() => (busyTyping() ? later() : doSync(false, true)), 5000 + Math.random() * 5000); if (loud && r.ok) toast('同期しました'); } catch (e) { syncErr = e.message; if (loud) toast('同期できませんでした。変更は端末に残っています'); }
-  syncing = false; if ((fresh || syncErr !== was) && !busyTyping()) render(); // 見に行っただけで何も変わらなければ、描き直さない if (!syncErr && Y.dirty()) later();
+  syncing = false; if ((fresh || syncErr !== was) && !busyTyping()) render(); // 見に行っただけで何も変わらなければ、描き直さない
+  if (!syncErr && Y.dirty()) later(); // 同期しているあいだの変更を送る
 }
 const busyTyping = () => dragging || swiping || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && (document.activeElement.value || /^#(new|edit)/.test(location.hash));
 const later = () => { clearTimeout(syncT); syncT = setTimeout(() => (busyTyping() ? later() : doSync()), 3000); };
