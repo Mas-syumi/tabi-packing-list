@@ -429,7 +429,7 @@ function vTrip(t) {
   };
   const show = a => (view.left ? a.filter(i => !i.done) : a);
   const add = (tc, isLocal) => {
-    const inp = h('input', { type: 'text', placeholder: '持ち物の追加…（例：靴下 3）', 'aria-label': '項目を足す', enterkeyhint: 'done', 'data-add': tc || 'local' });
+    const inp = h('input', { type: 'text', placeholder: '持ち物の追加…', 'aria-label': '項目を足す', enterkeyhint: 'done', 'data-add': tc || 'local' });
     return h('form', { class: 'add', onsubmit: e => {
       e.preventDefault(); const got = parseItems(inp.value); if (!got.length) return;
       const list = S.all('it', i => i.trip === t.id && !!i.local === isLocal && (isLocal || i.tc === tc)); let o = nextO(list);
