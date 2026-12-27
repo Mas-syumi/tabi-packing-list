@@ -100,6 +100,7 @@ export function defaults() {
   nameRecords(m).forEach(r => m.set(r.id, { ...r, u: 1 }));
   splitRecords(m, true).forEach(r => r.k !== 'mark' && m.set(r.id, { ...r, u: 1 }));
   reviseRecords(m, true).forEach(r => r.k !== 'mark' && m.set(r.id, { ...r, u: 1 }));
+  orderRecords(m, true).forEach(r => r.k !== 'mark' && m.set(r.id, { ...r, u: 1 }));
   return m;
 }
 // 分かりにくい名前を直す。ホテルの「予約」は予約確認書のこと
@@ -179,6 +180,13 @@ export function tidyRecords(recs) {
     if (name === '新しい財布' && !its.some(x => x.trip === r.trip && x.name === '財布')) out.push({ ...r, id: r.trip + ':wallet', name: '財布', src: '', done: 0, o: r.o + .5, u: TIDY_AT });
   }
   return out;
+}
+// カテゴリの標準の並び（いつも使う順。2026-12-27）。初期リストも作成済みの旅行も一度だけそろえる。ToDo はいちばん下、自分で足したカテゴリはその手前
+const ORDER_AT = 1798350906512, ORDER = ['body', 'carry', 'must', 'wear', 'toilet', 'abroad', 'plane', 'train', 'bus', 'car', 'hotel', 'rental', 'home', 'work', 'photo', 'dinner'].map(k => 'cat-' + k);
+export function orderRecords(recs, first = [...recs.values()].some(r => r.k === 'trip' && !r.del)) {
+  if (!first || recs.has('seed-order-1')) return [];
+  const at = r => { const c = r.k === 'cat' ? r.id : r.cat, n = ORDER.indexOf(c); return c === 'cat-todo' ? 1000 : n < 0 ? 100 + (r.o || 0) : n + 1; };
+  return [{ id: 'seed-order-1', k: 'mark', u: ORDER_AT }, ...[...recs.values()].filter(r => !r.del && (r.k === 'cat' || r.k === 'tc') && r.o !== at(r)).map(r => ({ ...r, o: at(r), u: Math.max(ORDER_AT, r.u + 1) }))];
 }
 // 使わないと決めたカテゴリ（2026-12-27）。DROP_AT より前の記録だけを消すので、「消したカテゴリを戻す」で戻したものはそのまま残る
 const DROP = ['camp', 'cruise', 'second', 'bike', 'ship', 'beach', 'pool', 'winter', 'golf', 'cycle', 'gym', 'hike', 'fes', 'baby'].map(k => 'cat-' + k), DROP_AT = 1798345775444;

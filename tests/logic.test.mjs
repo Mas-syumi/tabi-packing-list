@@ -104,3 +104,10 @@ test('メモのカッコだけを外し、財布を2つにするのは一度だ�
   tidyRecords(r).forEach(x => r.set(x.id, x));
   assert.deepEqual([...r.values()].filter(x => x.k === 'it').map(x => x.name), ['新しい財布', 'クレジットカード（予備）', 'タグ', '財布']); assert.equal(tidyRecords(r).length, 0);
 });
+test('カテゴリを標準の並びにそろえるのは一度だけで、ToDoは下、自分のカテゴリはその手前', async () => {
+  const { defaults: D, orderRecords, dropRecords } = await import('../seeds.js'), m = D(); dropRecords(m).forEach(r => m.set(r.id, r));
+  const names = [...m.values()].filter(r => r.k === 'cat' && !r.del).sort((a, b) => a.o - b.o).map(r => r.name);
+  assert.deepEqual(names, ['身につけるもの', '携帯品', '必需品', '服', '洗面用具', '海外旅行', '飛行機', '電車', 'バス', '車', 'ホテル', 'レンタル', '友達/家族', '仕事', '写真', 'ディナー', 'ToDoリスト']);
+  const r = new Map([['cat-todo', 1], ['x', 2], ['cat-wear', 3]].map(([c, o]) => ['t:' + c, { id: 't:' + c, k: 'tc', trip: 't', cat: c, o, u: 5 }])); r.set('t', { id: 't', k: 'trip', u: 5 });
+  orderRecords(r).forEach(x => r.set(x.id, x)); assert.deepEqual([...r.values()].filter(x => x.k === 'tc').sort((a, b) => a.o - b.o).map(x => x.cat), ['cat-wear', 'x', 'cat-todo']); assert.equal(orderRecords(r).length, 0);
+});

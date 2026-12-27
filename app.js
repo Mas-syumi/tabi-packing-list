@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import * as Y from './sync.js';
 import * as N from './net.js';
-import { SEED_BAGS, OLD_BAG_NAMES, packrRecords, dropRecords, tuneRecords, nameRecords, splitRecords, reviseRecords, tidyRecords, defaults } from './seeds.js';
+import { SEED_BAGS, OLD_BAG_NAMES, packrRecords, dropRecords, tuneRecords, nameRecords, splitRecords, reviseRecords, tidyRecords, orderRecords, defaults } from './seeds.js';
 import * as K from './pack.js';
 import { tripDays, diffDays, todayIso, addDays, calcQty, itemQty, withQty, ruleText, distanceKm, parseItems, readLink, linkChanges } from './logic.js';
 
@@ -498,12 +498,12 @@ function catSheet(c, trip) {
       trip ? '' : h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: !!p.on, onchange: e => { p.on = e.target.checked ? 1 : 0; } }), '新しい旅行で最初から選んでおく'),
       h('button', { class: 'btn main wide', onclick: () => {
         p.name = p.name.trim(); if (!p.name) return toast('名前を入れてください'); p.icon = p.icon.trim() || '📦';
-        const id = c?.id || S.uid(), o = c?.o ?? nextO(S.all('cat')), out = [];
+        const id = c?.id || S.uid(), up = k => nextO(S.all(k, x => (x.cat || x.id) !== 'cat-todo' && (k === 'cat' || x.trip === trip.id))), o = c?.o ?? up('cat'), out = []; // ToDo はいちばん下のまま
         if (!trip) out.push({ ...(c || {}), ...p, id, k: 'cat', o });
-        if (trip) out.push({ id: `${trip.id}:${id}`, k: 'tc', trip: trip.id, cat: id, name: p.name, icon: p.icon, o: Math.max(o, nextO(S.all('tc', x => x.trip === trip.id))) });
+        if (trip) out.push({ id: `${trip.id}:${id}`, k: 'tc', trip: trip.id, cat: id, name: p.name, icon: p.icon, o: Math.max(o, up('tc')) });
         S.put(...out); close();
       } }, '保存する'),
-      c && !trip ? h('div', { class: 'pair' }, [[-1, '上へ動かす'], [1, '下へ動かす']].map(([d, x]) => h('button', { class: 'btn', onclick: () => { const l = S.all('cat'), same = l.filter(y => y.g === c.g), to = same[same.findIndex(y => y.id === c.id) + d]; if (!to) return toast('これ以上は動かせません'); reorder(l, l.findIndex(y => y.id === c.id), l.indexOf(to)); toast('動かしました'); } }, x))) : '',
+      c && !trip ? h('div', { class: 'pair' }, [[-1, '上へ動かす'], [1, '下へ動かす']].map(([d, x]) => h('button', { class: 'btn', onclick: () => { const l = S.all('cat'), to = l[l.findIndex(y => y.id === c.id) + d]; if (!to) return toast('これ以上は動かせません'); reorder(l, l.findIndex(y => y.id === c.id), l.indexOf(to)); toast('動かしました'); } }, x))) : '',
       c ? h('button', { class: 'btn danger wide', onclick: () => { const un = S.remove([c.id, ...S.all('tpl', t => t.cat === c.id && !t.local).map(t => t.id)]); close(); toast(`「${c.name}」と中の項目を消しました`, un); } }, 'カテゴリと中の項目を消す') : '',
       c ? h('p', { class: 'note' }, '作成済みの旅行のリストは変わりません。') : ''];
   });
@@ -660,8 +660,8 @@ function vMaster(id) {
   const gone = () => [...defaults().values()].filter(r => r.k === 'cat' && !S.get(r.id));
   return [
     off.length ? h('button', { class: 'btn line wide', onclick: () => { S.put(...off.map(x => ({ ...x, off: 0 }))); render(); toast(`候補${off.length}件を入れました`, () => { S.put(...off); render(); }); } }, `候補も全部入れる（${off.length}件）`) : '',
-    [...new Set([...GROUPS, ...cats.map(c => c.g)])].filter(g => cats.some(c => c.g === g)).map(g => h('section', { class: 'plain' }, h('h2', null, g), h('div', { class: 'card rows' }, cats.filter(c => c.g === g).map((c, n, l) => line(c.id, c.icon, c.name, c.on ? '・いつも選ぶ' : '', l, n))))),
-    h('section', { class: 'plain' }, h('h2', null, '現地で買う'), h('div', { class: 'card' }, line('local', '🛒', '現地で買うもの', ''))),
+    h('div', { class: 'card rows' }, cats.map((c, n, l) => line(c.id, c.icon, c.name, c.on ? '・いつも選ぶ' : '', l, n))),
+    h('div', { class: 'card' }, line('local', '🛒', '現地で買うもの', '')),
     gone().length ? h('button', { class: 'btn line wide', onclick: () => backSheet(gone()) }, '消したカテゴリを戻す') : '',
     h('button', { class: 'btn line wide', onclick: () => pasteSheet(null) }, 'まとめて足す')];
 }
@@ -734,7 +734,7 @@ function watchVersion() {
   try { await S.openStore(); } catch { $('#app').textContent = 'この端末に保存できないため開けません。プライベートブラウズを切って開き直してください。'; return; }
   S.hooks({ error: () => toast('保存できませんでした。端末の空き容量を確かめてください'), change: () => { Y.markDirty(); later(); } });
   addPackr();
-  for (const f of [dropRecords, tuneRecords, nameRecords, splitRecords, reviseRecords, tidyRecords]) { const l = f(S.recs); if (l.length) { S.accept(l); Y.markDirty(); } }
+  for (const f of [dropRecords, tuneRecords, nameRecords, splitRecords, reviseRecords, tidyRecords, orderRecords]) { const l = f(S.recs); if (l.length) { S.accept(l); Y.markDirty(); } }
   SEED_BAGS.forEach((b, i) => { const r = S.get('bag-seed-' + i); if (r?.name === OLD_BAG_NAMES[i]) S.patch(r.id, { name: b.name }); });
   addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); view.q = null; view.qty = null; if (!location.hash.startsWith('#trip')) view.tab = 'home'; render(); openLink(); });
   // iPhoneは何もない所のタップで click が来ないので、触れた時点で閉じる。名前に触れたときは閉じるだけにして、編集は開かない
