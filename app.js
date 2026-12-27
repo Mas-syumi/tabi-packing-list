@@ -150,24 +150,26 @@ const nearTrip = () => { const now = todayIso(); return S.all('trip', x => x.end
 // 初期リストで消した・足したとき、いちばん近い旅行にも反映するか聞く。旅行に関係のないものなら聞かない
 const some = l => (l.length > 3 ? `${l.slice(0, 2).map(x => `「${x}」`).join('')}ほか${l.length - 2}件` : l.map(x => `「${x}」`).join('')); // 多いときは2つだけ名前を出す
 function alsoTrip(gone, added, msg, un, kids = []) { // kids: カテゴリといっしょに消した、初期リストの項目
-  const t = nearTrip(), plain = () => { if (msg) toast(msg, un); }, ids = [], names = [], put = [], only = [];
+  const t = nearTrip(), plain = () => { if (msg) toast(msg, un); }, ids = [], names = [], put = [], only = [], dup = []; const where = i => (i.local ? '現地で買う' : S.get(i.tc)?.name || '日本で用意');
   if (!t || [...gone, ...added].some(r => r.k !== 'tpl' && r.k !== 'cat')) return plain();
   const its = S.all('it', i => i.trip === t.id);
   for (const r of gone) {
     if (r.k === 'cat') { const c = S.get(`${t.id}:${r.id}`); if (!c) continue; const l = its.filter(i => i.tc === c.id && !i.local); ids.push(c.id, ...l.map(i => i.id)); only.push(...l.filter(i => !kids.some(x => x.id === i.src || x.name === i.name)).map(i => i.name)); names.push(`「${c.name}」` + (l.length ? `と中の${l.length}件` : '')); continue; }
     const same = its.filter(i => i.src === r.id), l = same.length ? same : its.filter(i => i.name === r.name && (r.local ? i.local : !i.local && i.tc === `${t.id}:${r.cat}`)); // 旅行で名前を変えていても見つける。手で足した同じ名前のものは、同じカテゴリのときだけ
-    ids.push(...l.map(i => i.id)); names.push(...l.map(i => (i.local ? (r.local ? '' : '「現地で買う」の') : !r.local && i.tc === `${t.id}:${r.cat}` ? '' : `「${S.get(i.tc)?.name || '日本で用意'}」の`) + `「${i.name}」`)); // 旅行で別の場所へ移していたら、その場所も書く
+    ids.push(...l.map(i => i.id)); names.push(...l.map(i => ((r.local ? i.local : !i.local && i.tc === `${t.id}:${r.cat}`) ? '' : `「${where(i)}」の`) + `「${i.name}」`)); // 旅行で別の場所へ移していたら、その場所も書く
   }
   for (const c of added.filter(r => r.k === 'cat')) if (!S.get(`${t.id}:${c.id}`)) put.push({ id: `${t.id}:${c.id}`, k: 'tc', trip: t.id, cat: c.id, name: c.name, icon: c.icon, o: c.o });
   const has = new Set(its.map(i => i.name)), srcs = new Set(its.map(i => i.src)), end = {};
   for (const r of added.filter(r => r.k === 'tpl' && !r.off)) {
-    const tc = r.local ? '' : `${t.id}:${r.cat}`; if (has.has(r.name) || srcs.has(r.id) || (tc && !S.get(tc) && !put.some(p => p.id === tc))) continue;
+    const tc = r.local ? '' : `${t.id}:${r.cat}`; if (srcs.has(r.id) || (tc && !S.get(tc) && !put.some(p => p.id === tc))) continue;
+    // 同じ名前の物がもうあるとき：同じ所なら足さない。別の所なら、1つずつ足すときだけ、どこにあるかを出して聞く
+    if (has.has(r.name)) { const l = its.filter(i => i.name === r.name); if (!l.length || added.some(x => x.k === 'cat') || l.some(i => (r.local ? i.local : !i.local && i.tc === tc))) continue; dup.push(`「${r.name}」は、${t.name}の「${where(l[0])}」にもうあります。`); }
     has.add(r.name); end[tc] ??= nextO(its.filter(i => (r.local ? i.local : i.tc === tc && !i.local))); put.push({ ...fromTpl(t.id, tc, r), o: end[tc]++ });
   }
   if (!ids.length && !put.length) return plain();
   const n = put.filter(r => r.k === 'it'), del = ids.length > 0, tcs = put.filter(r => r.k === 'tc').map(c => `「${c.name}」`).join(''), what = del ? names.join('') : tcs ? tcs + (n.length ? `と中の${n.length}件` : '') : some(n.map(i => i.name));
   let yes = false; render(); // 後ろの画面にも、消した・足した結果を出しておく
-  sheet(`${t.name}にも反映しますか？`, close => [h('p', null, del ? `${t.name}のリストからも、${what}を消しますか？` : `${t.name}のリストにも、${what}を足しますか？`), only.length ? h('p', null, `この旅行だけに足した${some(only)}も消えます。`) : '',
+  sheet(`${t.name}にも反映しますか？`, close => [h('p', null, del ? `${t.name}のリストからも、${what}を消しますか？` : `${t.name}のリストにも、${what}を足しますか？`), dup.slice(0, 3).map(x => h('p', null, x)), only.length ? h('p', null, `この旅行だけに足した${some(only)}も消えます。`) : '',
     h('div', { class: 'pair' }, h('button', { class: 'btn', onclick: close }, '初期リストだけ'), h('button', { class: 'btn main', onclick: () => { yes = true; close(); } }, del ? `${t.name}からも消す` : `${t.name}にも足す`))]).addEventListener('close', () => {
     if (!yes) plain();
     else {
