@@ -171,53 +171,12 @@ export function reviseRecords(recs, first = [...recs.values()].some(r => r.k ===
   }
   return [...out.values()];
 }
-// 旅行の持ち物の名前から、メモのカッコ書きを外す（「（予備）」のように物を見分けるものは残す）。財布は新しいものと2つ持つ。一度だけ
-const TIDY_AT = 1798350777274;
-export function tidyRecords(recs) {
-  const its = [...recs.values()].filter(r => r.k === 'it' && !r.del); if (!its.length || recs.has('seed-tidy-1')) return [];
-  const out = [{ id: 'seed-tidy-1', k: 'mark', u: TIDY_AT }], up = r => Math.max(TIDY_AT, r.u + 1);
-  for (const r of its) {
-    const name = r.name.replace(/（[^）]*(届いたら|入れる)）$/, ''); if (name !== r.name) out.push({ ...r, name, u: up(r) });
-    if (name === '新しい財布' && !its.some(x => x.trip === r.trip && x.name === '財布')) out.push({ ...r, id: r.trip + ':wallet', name: '財布', src: '', done: 0, o: r.o + .5, u: TIDY_AT });
-  }
-  return out;
-}
 // カテゴリの標準の並び（いつも使う順。2026-12-27）。初期リストも作成済みの旅行も一度だけそろえる。ToDo はいちばん下、自分で足したカテゴリはその手前
 const ORDER_AT = 1798350906512, ORDER = ['body', 'carry', 'must', 'wear', 'toilet', 'abroad', 'plane', 'train', 'bus', 'car', 'hotel', 'rental', 'home', 'work', 'photo', 'dinner'].map(k => 'cat-' + k);
 export function orderRecords(recs, first = [...recs.values()].some(r => r.k === 'trip' && !r.del)) {
   if (!first || recs.has('seed-order-1')) return [];
   const at = r => { const c = r.k === 'cat' ? r.id : r.cat, n = ORDER.indexOf(c); return c === 'cat-todo' ? 1000 : n < 0 ? 100 + (r.o || 0) : n + 1; };
   return [{ id: 'seed-order-1', k: 'mark', u: ORDER_AT }, ...[...recs.values()].filter(r => !r.del && (r.k === 'cat' || r.k === 'tc') && r.o !== at(r)).map(r => ({ ...r, o: at(r), u: Math.max(ORDER_AT, r.u + 1) }))];
-}
-// 今の旅から、ほかの物と一緒に持つので数えなくてよいものを外す。一度だけ（あとで自分で足したものは消さない）
-const TRIM_AT = 1798351081831;
-export function trimRecords(recs) {
-  if (recs.has('seed-trim-1') || !recs.has(TUNE_TRIP)) return [];
-  const gone = [...recs.values()].filter(r => r.k === 'it' && !r.del && r.trip === TUNE_TRIP && ['カメラケース', 'microSDカード', 'スマートトラッカー'].includes(r.name));
-  return [{ id: 'seed-trim-1', k: 'mark', u: TRIM_AT }, ...gone.map(r => ({ id: r.id, k: r.k, del: 1, u: Math.max(TRIM_AT, r.u + 1) }))];
-}
-// 今の旅の静電気対策グッズを「身につけるもの」のいちばん下へ移す。一度だけ
-const WEAR_AT = 1798351154663;
-export function wearRecords(recs) {
-  const tc = TUNE_TRIP + ':cat-body', to = recs.get(tc);
-  if (recs.has('seed-wear-1') || !to || to.del) return [];
-  const its = [...recs.values()].filter(r => r.k === 'it' && !r.del && r.trip === TUNE_TRIP), end = Math.max(0, ...its.filter(r => r.tc === tc).map(r => r.o || 0));
-  return [{ id: 'seed-wear-1', k: 'mark', u: WEAR_AT }, ...its.filter(r => r.name === '静電気対策グッズ' && r.tc !== tc).map((r, i) => ({ ...r, tc, o: end + 1 + i, u: Math.max(WEAR_AT, r.u + 1) }))];
-}
-// 「厚手のコート」を「ダウンジャケット」にし、頭痛薬は常備薬にまとめる（初期リストも旅行も）。一度だけ
-const DOWN_AT = 1798351184682;
-export function downRecords(recs) {
-  const all = [...recs.values()].filter(r => !r.del);
-  if (recs.has('seed-down-1') || !all.some(r => r.k === 'trip')) return [];
-  return [{ id: 'seed-down-1', k: 'mark', u: DOWN_AT }, ...all.filter(r => (r.k === 'it' || r.k === 'tpl') && r.name === '厚手のコート').map(r => ({ ...r, name: 'ダウンジャケット', u: Math.max(DOWN_AT, r.u + 1) })),
-    ...all.filter(r => (r.k === 'it' || r.k === 'tpl') && r.name === '頭痛薬' && all.some(x => x.k === r.k && x.trip === r.trip && x.name === '常備薬')).map(r => ({ id: r.id, k: r.k, del: 1, u: Math.max(DOWN_AT, r.u + 1) }))];
-}
-// 今の旅の電車とバスから、見直しで「いらない」と決めたものを外す。一度だけ（飛行機の耳せんは残す）
-const RIDE_AT = 1798351288713;
-export function rideRecords(recs) {
-  if (recs.has('seed-ride-1') || !recs.has(TUNE_TRIP)) return [];
-  const no = { [TUNE_TRIP + ':cat-train']: ['本', '水筒'], [TUNE_TRIP + ':cat-bus']: ['耳せん'] };
-  return [{ id: 'seed-ride-1', k: 'mark', u: RIDE_AT }, ...[...recs.values()].filter(r => r.k === 'it' && !r.del && no[r.tc]?.includes(r.name)).map(r => ({ id: r.id, k: r.k, del: 1, u: Math.max(RIDE_AT, r.u + 1) }))];
 }
 // シャンプー類は現地で買うのを基本にする（初期リストも旅行も）。一度だけ。もう用意した（チェック済みの）ものは動かさない
 const LOCAL_AT = 1798351406405;
@@ -229,23 +188,6 @@ export function localRecords(recs, first = [...recs.values()].some(r => r.k === 
     out.push({ ...r, local: 1, [r.k === 'tpl' ? 'cat' : 'tc']: '', o: end[key(r)] = (end[key(r)] || 0) + 1, u: Math.max(LOCAL_AT, r.u + 1) });
   return out;
 }
-// 「傘」を「折りたたみ傘」にする（初期リストも旅行も）。一度だけ
-const FOLD_AT = 1798351596272;
-export function foldRecords(recs) {
-  const all = [...recs.values()].filter(r => !r.del);
-  if (recs.has('seed-fold-1') || !all.some(r => r.k === 'trip')) return [];
-  return [{ id: 'seed-fold-1', k: 'mark', u: FOLD_AT }, ...all.filter(r => (r.k === 'it' || r.k === 'tpl') && r.name === '傘').map(r => ({ ...r, name: '折りたたみ傘', u: Math.max(FOLD_AT, r.u + 1) }))];
-}
-// 今の旅で自分で足した1件を、携帯品から洗面用具の「薬（予備）」のすぐ下へ移す。一度だけ
-const TRUNK_AT = 1798351720917, TRUNK_ITEM = 'my5d5wdj4pqmlt';
-export function trunkRecords(recs) {
-  const r = recs.get(TRUNK_ITEM), tc = TUNE_TRIP + ':cat-toilet', to = recs.get(tc);
-  if (recs.has('seed-trunk-1') || !r || !to || to.del) return [];
-  const mark = { id: 'seed-trunk-1', k: 'mark', u: TRUNK_AT }; if (r.del || r.tc === tc) return [mark];
-  const its = [...recs.values()].filter(x => x.k === 'it' && !x.del && x.tc === tc).sort((a, b) => (a.o || 0) - (b.o || 0)), n = its.findIndex(x => x.name === '薬（予備）'), at = n < 0 ? its.length - 1 : n, p = its[at]?.o || 0;
-  const bag = (recs.get(TUNE_TRIP)?.bags || []).map(id => recs.get(id)).find(b => b && !b.del && b.kind === 'c'); // 預けるカバンに入れる
-  return [mark, { ...r, tc, ...(bag ? { bag: bag.id } : {}), o: its[at + 1] ? (p + its[at + 1].o) / 2 : p + 1, u: Math.max(TRUNK_AT, r.u + 1) }];
-}
 // 使わないと決めたカテゴリ（2026-12-27）。DROP_AT より前の記録だけを消すので、「消したカテゴリを戻す」で戻したものはそのまま残る
 const DROP = ['camp', 'cruise', 'second', 'bike', 'ship', 'beach', 'pool', 'winter', 'golf', 'cycle', 'gym', 'hike', 'fes', 'baby'].map(k => 'cat-' + k), DROP_AT = 1798345775444;
 export function dropRecords(recs) {
@@ -253,7 +195,7 @@ export function dropRecords(recs) {
   return [...recs.values()].filter(r => !r.del && (cats.has(r.id) || (r.k === 'tpl' && !r.local && cats.has(r.cat)))).map(r => ({ id: r.id, k: r.k, del: 1, u: Math.max(DROP_AT, r.u + 1) }));
 }
 // 中身の見直し（2026-12-27）。off = 候補に下げる / del = 消す / on = 候補から上げる・なければ足す
-const TUNE_AT = 1798346098288, TUNE_TRIP = 'my5aq0zj38swnf', L = s => s.split('、').filter(Boolean);
+const TUNE_AT = 1798346098288, L = s => s.split('、').filter(Boolean);
 const TUNE = {
   must: { off: 'カメラ、本、ハンドバッグ、ジュエリー', on: '充電ケーブル、ティッシュ・ウェットティッシュ、エコバッグ' },
   hotel: { off: '水着、水着用カバーアップ', on: 'スリッパ、部屋着' },
@@ -278,20 +220,6 @@ export function tuneRecords(recs, first = [...recs.values()].some(r => r.k === '
     L(t.del || '').forEach(n => by(n) && kill(by(n)));
     for (const [x, y] of Object.entries(t.name || {})) if (by(x) && !by(y)) set({ ...by(x), name: y });
     L(t.on || '').forEach((n, i) => { const r = by(n); if (r) { if (r.off) set({ ...r, off: 0, o: ++o }); } else set({ id: `tpl-${key}-t${i}`, k: 'tpl', cat, name: n, rule: tuneRule(n), off: 0, o: ++o }); });
-  }
-  const trip = m.get(TUNE_TRIP); if (!trip || trip.del) return out;
-  // 今の旅にも同じ見直しをする。チェックずみのものは消さない
-  const T = TUNE_TRIP, names = () => new Set(all(r => r.k === 'it' && r.trip === T && !r.local).map(r => r.name));
-  for (const key of ['must', 'wear', 'toilet', 'abroad', 'plane', 'hotel']) {
-    const cat = 'cat-' + key, tc = `${T}:${cat}`, c = m.get(cat), t = TUNE[key]; if (m.get(tc)?.del) continue;
-    if (!m.has(tc)) { if (!c || c.del) continue; set({ id: tc, k: 'tc', trip: T, cat, name: c.name, icon: c.icon, o: c.o }); }
-    const mine = all(r => r.k === 'it' && r.tc === tc && !r.local);
-    mine.filter(r => !r.done && L([t.off, t.del].filter(Boolean).join('、')).includes(r.name)).forEach(kill);
-    mine.filter(r => t.name?.[r.name]).forEach(r => set({ ...r, name: t.name[r.name] }));
-    let o = Math.max(0, ...mine.map(r => r.o || 0)); const have = names();
-    const want = mine.length ? L(t.on || '').map(n => all(r => r.k === 'tpl' && r.cat === cat && r.name === n)[0]).filter(Boolean) : all(r => r.k === 'tpl' && r.cat === cat && !r.local && !r.off);
-    if (key === 'abroad') want.push(...all(r => r.k === 'tpl' && r.cat === cat && r.name === '年越しそば'));
-    for (const r of want) if (!have.has(r.name)) have.add(r.name), set({ id: `${T}:${r.id}`, k: 'it', trip: T, tc, name: r.name, rule: r.rule, local: 0, done: 0, src: r.id, o: ++o });
   }
   return out;
 }

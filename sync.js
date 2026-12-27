@@ -44,9 +44,12 @@ async function run() {
   const files = (await (await api('drive/v3/files?' + q)).json()).files || [];
   let remote = [];
   // 2台で同時に初回同期するとファイルが2つできうるので、全部読んで合流し、いちばん古いものに書く
-  for (const f of files) remote = remote.concat(parseDump(await (await api(`drive/v3/files/${f.id}?alt=media`)).text()));
-  const { take, ahead } = absorb(remote);
-  if (ahead || !files.length) {
+  for (const f of files) {
+    const text = await (await api(`drive/v3/files/${f.id}?alt=media`)).text();
+    if (text.trim()) remote = remote.concat(parseDump(text)); // 作った直後に通信が切れると、空のファイルが残る
+  }
+  const { take, ahead } = absorb(remote), wrote = ahead || !files.length;
+  if (wrote) {
     ls.set('dirty', '0'); // 送信中に編集されたら、また '1' になる
     try {
       let id = files[0]?.id;
@@ -56,5 +59,5 @@ async function run() {
     } catch (e) { markDirty(); throw e; }
   } else ls.set('dirty', '0');
   ls.set('last', Date.now());
-  return { ok: true, changed: take.length };
+  return { ok: true, changed: take.length, wrote };
 }

@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import * as Y from './sync.js';
 import * as N from './net.js';
-import { SEED_BAGS, OLD_BAG_NAMES, packrRecords, dropRecords, tuneRecords, nameRecords, splitRecords, reviseRecords, tidyRecords, orderRecords, trimRecords, wearRecords, downRecords, rideRecords, localRecords, foldRecords, trunkRecords, defaults } from './seeds.js';
+import { SEED_BAGS, OLD_BAG_NAMES, dropRecords, defaults } from './seeds.js';
 import * as K from './pack.js';
 import { tripDays, diffDays, todayIso, addDays, calcQty, itemQty, withQty, ruleText, distanceKm, parseItems, readLink, linkChanges } from './logic.js';
 
@@ -183,7 +183,8 @@ function render() {
   shownNeed = needLogin();
   const hi = () => { const e = $('.syncw'); return e ? e.offsetHeight + 12 : 0; }, was = hi();
   const warn = needLogin() && !['new', 'edit', 'settings'].includes(p) ? h('button', { class: 'syncw', onclick: () => Y.login() }, '同期が止まっています。「同期する」を押してね') : '';
-  $('#app').replaceChildren(h('h1', { class: 'big' }, big), warn, ...[body].flat(3).filter(Boolean)); if (view.q) filter();
+  const unsaved = S.stuck() ? h('button', { class: 'syncw', onclick: () => S.flush() }, 'この端末に保存できていない変更があります。閉じずに、ここを押してください') : '';
+  $('#app').replaceChildren(h('h1', { class: 'big' }, big), unsaved, warn, ...[body].flat(3).filter(Boolean)); if (view.q) filter();
   scrollTo(0, same ? y + (y > 46 ? hi() - was : 0) : 0); onScroll();
 }
 
@@ -216,8 +217,8 @@ function still() {
 /* ---------- はじめて ---------- */
 // はじめて開いたら初期リストを全部入れておく。編集時刻をいちばん古くしてあるので、同期すれば別の端末での編集が勝つ
 const addPackr = () => {
-  const l = [...S.recs.values()].some(r => r.k === 'cat') ? packrRecords(S.recs) : [...defaults().values()];
-  if (l.length) { S.accept(l); Y.markDirty(); }
+  if ([...S.recs.values()].some(r => r.k === 'cat')) return;
+  S.accept([...defaults().values()]); S.accept(dropRecords(S.recs)); Y.markDirty();
 };
 
 /* ---------- 1. 旅行の一覧 ---------- */
@@ -708,9 +709,11 @@ function vMasterCat(id, list) {
 
 /* ---------- 設定・同期 ---------- */
 let syncing = false, syncErr = '', syncT;
-async function doSync(loud) {
-  if (syncing || !Y.ready()) return; syncing = true; render();
-  try { const r = await Y.sync(); syncErr = ''; if (loud && r.ok) toast('同期しました'); } catch (e) { syncErr = e.message; if (loud) toast('同期できませんでした。変更は端末に残っています'); }
+let checkT;
+async function doSync(loud, quiet) {
+  if (syncing || !Y.ready()) return; syncing = true; if (!quiet) render();
+  // 書いた直後に、もう1台が古い内容で上書きすることがある。少し待って見に行き、消えていたら入れ直す（同時にならないよう、待ち時間は端末ごとにずらす）
+  try { const r = await Y.sync(); syncErr = ''; clearTimeout(checkT); if (r.wrote) checkT = setTimeout(() => (busyTyping() ? later() : doSync(false, true)), 5000 + Math.random() * 5000); if (loud && r.ok) toast('同期しました'); } catch (e) { syncErr = e.message; if (loud) toast('同期できませんでした。変更は端末に残っています'); }
   syncing = false; if (!busyTyping()) render(); if (!syncErr && Y.dirty()) later();
 }
 const busyTyping = () => dragging || swiping || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && (document.activeElement.value || /^#(new|edit)/.test(location.hash));
@@ -722,7 +725,7 @@ function importFile() {
 }
 function vSettings() {
   bar('設定', '');
-  const ver = h('p', { class: 'note' }); globalThis.caches?.keys().then(ks => { const v = ks.filter(k => k.startsWith('tabi-packing-list-')).pop(); if (v) ver.textContent = 'アプリの版：' + v.split('-').pop(); }).catch(() => {});
+  const ver = h('p', { class: 'note' }); globalThis.caches?.keys().then(ks => { const v = ks.filter(k => k.startsWith('tabi-packing-list-')).pop(); if (!v) return; ver.textContent = 'アプリの版：' + v.split('-').pop(); return caches.open(v).then(c => c.keys()).then(l => { ver.textContent += l.length && navigator.serviceWorker.controller ? '・オフラインで開けます' : '・オフラインの準備中'; }); }).catch(() => {});
   const s = settings(), last = Y.lastSync(), washBox = h('span'), dw = () => washBox.replaceChildren(...(settings().wash ? [stepper(settings().wash, 1, v => setSettings({ wash: v }), '用意する日数'), ' 日分を用意'] : [])); dw();
   const when = last ? new Date(last).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'まだ', btn = (x, f, k = '') => h('button', { class: 'btn wide ' + k, onclick: f }, x);
   const link = !Y.configured() ? h('p', null, 'Googleドライブとつなぐ準備がまだです。手順はREADME.mdにあります。それまでは下のバックアップで移せます。')
@@ -754,9 +757,8 @@ function watchVersion() {
 (async () => {
   const back = Y.receive();
   try { await S.openStore(); } catch { $('#app').textContent = 'この端末に保存できないため開けません。プライベートブラウズを切って開き直してください。'; return; }
-  S.hooks({ error: () => toast('保存できませんでした。端末の空き容量を確かめてください'), change: () => { Y.markDirty(); later(); drawBadge(); } });
+  S.hooks({ error: () => { toast('保存できませんでした。端末の空き容量を確かめてください'); if (!busyTyping()) still(); }, saved: () => { if (!busyTyping()) still(); }, change: () => { Y.markDirty(); later(); drawBadge(); } });
   addPackr();
-  for (const f of [dropRecords, tuneRecords, nameRecords, splitRecords, reviseRecords, tidyRecords, orderRecords, trimRecords, wearRecords, downRecords, rideRecords, localRecords, foldRecords, trunkRecords]) { const l = f(S.recs); if (l.length) { S.accept(l); Y.markDirty(); } }
   SEED_BAGS.forEach((b, i) => { const r = S.get('bag-seed-' + i); if (r?.name === OLD_BAG_NAMES[i]) S.patch(r.id, { name: b.name }); });
   addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); view.q = null; view.qty = null; if (!location.hash.startsWith('#trip')) view.tab = 'home'; render(); openLink(); });
   // iPhoneは何もない所のタップで click が来ないので、触れた時点で閉じる。名前に触れたときは閉じるだけにして、編集は開かない
@@ -766,7 +768,7 @@ function watchVersion() {
   addEventListener('scroll', onScroll, { passive: true });
   setInterval(() => { if (shownNeed !== needLogin() && !busyTyping() && !document.querySelector('dialog[open]')) still(); }, 15000); // 開いたままログインが切れたときにも知らせる
   addEventListener('online', () => { wx = {}; doSync(); if (!busyTyping()) render(); }); addEventListener('offline', () => { if (!busyTyping()) render(); });
-  document.addEventListener('visibilitychange', async () => { if (document.hidden) return; await S.reload(); if (!busyTyping()) render(); if (Date.now() - Y.lastSync() > 6e4) doSync(); });
+  document.addEventListener('visibilitychange', async () => { if (document.hidden) return; await S.reload().catch(() => {}); if (!busyTyping()) render(); if (Date.now() - Y.lastSync() > 6e4) doSync(); });
   new MutationObserver(() => { const el = $('#wx'); if (el && !el.dataset.on) { el.dataset.on = 1; const t = S.get(el.dataset.id); drawWx(t); if (t.lat != null && t.end >= todayIso()) loadWx(t); } }).observe($('#app'), { childList: true });
   render(); openLink();
   if (back && back !== 'ok') toast(back === 'access_denied' ? 'Googleドライブとつなぐのをやめました' : 'Googleのログインを確認できませんでした。もう一度お試しください');

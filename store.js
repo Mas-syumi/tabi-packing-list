@@ -1,24 +1,42 @@
 // 端末内の保存（IndexedDB）。記録は1件ずつ {id, k:種類, u:更新時刻, del?:1, ...}
 export const recs = new Map();
 let db;
+const unsaved = new Map(); let failed = false; // まだ端末に書けていない記録
 const req = r => new Promise((ok, ng) => { r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); });
-export async function openStore() {
+async function connect() {
   const o = indexedDB.open('tabi-packing-list', 1);
   o.onupgradeneeded = () => { o.result.createObjectStore('recs', { keyPath: 'id' }); o.result.createObjectStore('kv'); };
-  db = await req(o);
-  await reload();
+  db = await req(o); db.onversionchange = () => db.close();
+}
+export async function openStore() {
+  await connect(); await reload();
   navigator.storage?.persist?.().catch(() => {});
 }
+const readAll = () => req(db.transaction('recs').objectStore('recs').getAll());
 export async function reload() {
-  for (const r of await req(db.transaction('recs').objectStore('recs').getAll())) { const l = recs.get(r.id); if (!l || r.u > l.u) recs.set(r.id, r); }
+  let l; try { l = await readAll(); } catch { await connect(); l = await readAll(); } // iPhoneは裏にいるあいだに接続を切ることがある
+  flush();
+  for (const r of l) { const l = recs.get(r.id); if (!l || r.u > l.u) recs.set(r.id, r); }
 }
-let onError = () => {}, onChange = () => {};
-export const hooks = f => { onError = f.error; onChange = f.change; };
-function write(list) {
+let onError = () => {}, onChange = () => {}, onSaved = () => {};
+export const hooks = f => { onError = f.error; onChange = f.change; onSaved = f.saved || onSaved; };
+function write(list) { list.forEach(r => unsaved.set(r.id, r)); flush(); }
+const save = l => new Promise((ok, ng) => {
   const tx = db.transaction('recs', 'readwrite'), s = tx.objectStore('recs');
-  list.forEach(r => s.put(r));
-  tx.onabort = tx.onerror = () => onError(tx.error);
+  tx.oncomplete = () => { l.forEach(r => { if (unsaved.get(r.id) === r) unsaved.delete(r.id); }); ok(); }; tx.onabort = () => ng(tx.error);
+  try { l.forEach(r => s.put(r)); } catch (e) { tx.oncomplete = null; ng(e); tx.abort(); } // 途中で失敗したら、書けた分も含めて取り消す
+});
+// 書けなかったら、つなぎ直して1件ずつやり直す。それでも残ったものは持っておき、次に書くときや画面に戻ったときにまた試す
+export async function flush() {
+  const l = [...unsaved.values()]; if (!l.length) return;
+  try { await save(l); } catch {
+    try { await connect(); } catch { /* 下の1件ずつも失敗し、知らせが出る */ }
+    for (const r of l) if (unsaved.get(r.id) === r) try { await save([r]); } catch { /* unsaved に残る */ }
+    if (l.some(r => unsaved.get(r.id) === r)) { failed = true; onError(); return; }
+  }
+  if (failed && !unsaved.size) { failed = false; onSaved(); }
 }
+export const stuck = () => failed;
 // 時計がずれた端末でも、手元の編集が必ず前の版より新しくなるようにする
 const stamp = id => Math.max(Date.now(), (recs.get(id)?.u || 0) + 1);
 export function put(...list) {

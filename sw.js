@@ -1,5 +1,5 @@
 // 圏外でも開けるように、アプリ本体を端末に置く。中身を変えて公開するときは V を上げる
-const P = 'tabi-packing-list-', V = P + 'v45';
+const P = 'tabi-packing-list-', V = P + 'v46';
 const F = ['./', 'style.css', 'config.js', 'app.js', 'store.js', 'sync.js', 'net.js', 'logic.js', 'pack.js', 'seeds.js', 'manifest.json', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(F.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 // 同じドメインにある他の自作アプリの保存には触らない

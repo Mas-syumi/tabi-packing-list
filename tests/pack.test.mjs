@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { plan, verdict, suggest, estimate, litres, sum3, sum3Max } from '../pack.js';
 import { SEED_BAGS, SEED_CATS } from '../seeds.js';
-const bags = SEED_BAGS.map((b, i) => ({ ...b, id: 'b' + i })), trip = { start: '2026-12-29', end: '2027-01-04', wash: 4, spare: 30 };
+const bags = SEED_BAGS.map((b, i) => ({ ...b, id: 'b' + i })), trip = { start: '2031-12-29', end: '2032-01-04', wash: 4, spare: 30 };
 const it = (name, rule = 1, x = {}) => ({ id: name, name, rule, ...x });
 test('カバンの容量と三辺', () => {
   assert.equal(litres(bags[0]), 90); assert.equal(sum3(bags[0]), 156); assert.ok(litres(bags[1]) > 12 && litres(bags[1]) < 14); assert.ok(sum3Max(bags[0]) === 159);
