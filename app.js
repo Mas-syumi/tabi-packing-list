@@ -217,12 +217,19 @@ function vHome() {
     up.length ? [h('h2', { class: 'sec' }, '次の旅行'), h('div', { class: 'grid' }, up.map(card))] : '',
     old.length ? [h('h2', { class: 'sec' }, '前回の旅行'), h('div', { class: 'grid' }, old.map(card))] : ''];
 }
+// この旅行のカテゴリの候補（初期リストで無効のもの）を、まとめて足す
+function addMore(t) {
+  const names = new Set(S.all('it', i => i.trip === t.id && !i.local).map(i => i.name)), out = [];
+  for (const c of S.all('tc', x => x.trip === t.id)) { let o = nextO(S.all('it', i => i.tc === c.id)); for (const x of S.all('tpl', x => x.cat === c.cat && !x.local && x.off)) if (!names.has(x.name)) names.add(x.name), out.push({ ...fromTpl(t.id, c.id, x), o: o++ }); }
+  if (!out.length) return toast('足せる候補はもうありません');
+  S.put(...out); render(); toast(`候補${out.length}件を足しました`, () => { S.remove(out.map(r => r.id)); render(); });
+}
 function tripMenu(t) {
   const here = location.hash === '#trip/' + t.id;
   sheet(t.name, c => {
     const b = (x, f, k = '') => h('button', { class: 'btn wide ' + k, onclick: () => { c(); f(); } }, x);
     return [h('p', { class: 'note' }, [`${mdw(t.start)}〜${mdw(t.end)}`, stay(t), t.wash ? `洗濯して${t.wash}日分` : ''].filter(Boolean).join('・')),
-      here ? [b(view.left ? '全部の持ち物を表示する' : '残りだけ表示する', () => { view.left = !view.left; render(); }), b('まとめて足す', () => pasteSheet(t))] : '',
+      here ? [b(view.left ? '全部の持ち物を表示する' : '残りだけ表示する', () => { view.left = !view.left; render(); }), b('まとめて足す', () => pasteSheet(t)), b('候補を全部足す', () => addMore(t))] : '',
       b('カバンを選ぶ・入るか見る', () => go('pack/' + t.id)), b('コピーして新しい旅行を作る', () => { draft = null; go('new/' + t.id); }), b('行き先・日程・アクティビティを直す', () => { draft = null; go('edit/' + t.id); }),
       b('写真を選ぶ', () => pickPhoto(t)), S.get('photo-' + t.id)?.file ? h('a', { class: 'note', href: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(S.get('photo-' + t.id).file), target: '_blank', rel: 'noopener' }, '今の写真の出典（Wikimedia Commons）') : '', b('持ち物のチェックを全部外す', () => {
         const a = S.all('it', i => i.trip === t.id && i.done); if (a.length) S.put(...a.map(i => ({ ...i, done: 0 }))); render(); toast('チェックを外しました', () => a.length && S.put(...a));
@@ -634,8 +641,10 @@ function vMaster(id) {
   if (id === 'local' || S.get(id)) return vMasterCat(id, tpls(id));
   bar('リストのカスタマイズ', '', syncBtn(), h('button', { class: 'ic', 'aria-label': 'カテゴリを足す', onclick: () => catSheet(null) }, '＋'));
   const line = (x, icon, name, sub, l, n) => { const a = tpls(x), on = a.filter(t => !t.off).length; const el = h('div', { class: 'mrow', 'data-sort': '' }, h('button', { class: 'nm', onclick: () => go('master/' + x) }, h('i', null, icon), h('span', null, h('b', null, name), h('small', null, `${on}件${a.length > on ? `（ほかに候補${a.length - on}件）` : ''}${sub}`))), x === 'local' ? '' : h('button', { class: 'ic', 'aria-label': `${name}のメニュー`, onclick: () => catSheet(S.get(x)) }, '•••'), h('span', { class: 'arr', 'aria-hidden': 'true' }, '›'), l ? grip(() => el, l, n, cats) : ''); return x === 'local' ? el : swipe(hold(el, l, n, cats), () => drop(S.get(x), [x, ...a.map(t => t.id)])); };
+  const off = S.all('tpl', x => x.off && !x.local && S.get(x.cat));
   const gone = () => [...defaults().values()].filter(r => r.k === 'cat' && !S.get(r.id));
   return [h('p', { class: 'sub' }, '旅行でカテゴリを選ぶと、有効にした項目が自動で入ります。右端の3本線で順番を変えられます。いらないカテゴリは、左にスワイプすると消せます。'),
+    off.length ? h('button', { class: 'btn line wide', onclick: () => { S.put(...off.map(x => ({ ...x, off: 0 }))); render(); toast(`候補${off.length}件を入れました`, () => { S.put(...off); render(); }); } }, `候補も全部入れる（${off.length}件）`) : '',
     [...new Set([...GROUPS, ...cats.map(c => c.g)])].filter(g => cats.some(c => c.g === g)).map(g => h('section', { class: 'plain' }, h('h2', null, g), h('div', { class: 'card rows' }, cats.filter(c => c.g === g).map((c, n, l) => line(c.id, c.icon, c.name, c.on ? '・いつも選ぶ' : '', l, n))))),
     h('section', { class: 'plain' }, h('h2', null, '現地で買う'), h('div', { class: 'card' }, line('local', '🛒', '現地で買うもの', ''))),
     gone().length ? h('button', { class: 'btn line wide', onclick: () => backSheet(gone()) }, '消したカテゴリを戻す') : '',
