@@ -35,3 +35,10 @@ test('＋−で数を変える', async () => {
   assert.equal(itemQty({ ...s, ...withQty(s, t, 5) }, t), 5);
   assert.deepEqual(withQty({ ...s, q: 5 }, t, 4), { q: 0 });
 });
+
+test('2台とも初期リストのままなら、選んだ跡のあるほうにそろう', () => {
+  const m = l => new Map(l.map(r => [r.id, r])), live = { id: 'c', k: 'cat', u: 1 }, gone = { id: 'c', k: 'cat', u: 1, del: 1 }, on = { id: 't', k: 'tpl', off: 0, u: 1 }, off = { ...on, off: 1 };
+  assert.deepEqual(mergeRecs(m([gone, on]), [live, off]).take, [live, off]);
+  assert.deepEqual(mergeRecs(m([live, off]), [gone, on]), { take: [], ahead: true });
+  assert.deepEqual(mergeRecs(m([live, off]), [live, off]), { take: [], ahead: false });
+});

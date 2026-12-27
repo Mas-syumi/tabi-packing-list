@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import * as Y from './sync.js';
 import * as N from './net.js';
-import { SEED_CATS, SEED_LOCAL, SEED_BAGS, OLD_BAG_NAMES, packrRecords } from './seeds.js';
+import { SEED_BAGS, OLD_BAG_NAMES, packrRecords, defaults } from './seeds.js';
 import * as K from './pack.js';
 import { tripDays, diffDays, todayIso, addDays, calcQty, itemQty, withQty, ruleText, distanceKm, parseItems } from './logic.js';
 
@@ -104,6 +104,42 @@ function hold(el, shown, i, full = shown) {
   el.addEventListener('contextmenu', e => e.preventDefault());
   return el;
 }
+/* 左へスワイプで削除。少しなら「削除」が出て、大きく払うとそのまま消える */
+let swiping = false, lateDraw = false, openRow = null;
+function swipe(el, del) {
+  let x, y, dx, on, base, pid;
+  const set = (v, anim) => { el.style.transition = anim ? 'transform .18s' : ''; el.style.transform = v ? `translateX(${v}px)` : ''; };
+  el.shut = () => { set(0, true); if (openRow === el) openRow = null; };
+  el.append(h('button', { class: 'swd', tabindex: '-1', 'aria-hidden': 'true', onclick: del }, '削除')); el.classList.add('sw');
+  const off = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); };
+  const mv = e => {
+    if (e.pointerId !== pid) return;
+    const ax = e.clientX - x, ay = e.clientY - y;
+    if (!on) {
+      if (dragging || (Math.abs(ay) > 10 && Math.abs(ay) >= Math.abs(ax)) || (ax > 10 && !base)) return off();
+      if (Math.abs(ax) < 10) return;
+      on = swiping = true;
+    }
+    dx = Math.min(0, base + ax); set(dx);
+  };
+  const end = e => {
+    if (e.pointerId !== pid) return; off();
+    if (!on && !base) return;
+    const eat = c => { c.stopPropagation(); c.preventDefault(); }; addEventListener('click', eat, true); setTimeout(() => removeEventListener('click', eat, true), 60);
+    swiping = false; const late = lateDraw; lateDraw = false;
+    if (on && e.type === 'pointerup' && dx < -el.offsetWidth * .55) { openRow = null; return del(); }
+    if (on && e.type === 'pointerup' && dx < -44) { set(-88, true); openRow = el; } else el.shut();
+    if (late) render();
+  };
+  el.addEventListener('pointerdown', e => {
+    if (e.button || !e.isPrimary || dragging || e.target.closest('.grip,.swd')) return;
+    x = e.clientX; y = e.clientY; dx = 0; on = false; pid = e.pointerId; base = openRow === el ? -88 : 0; off();
+    addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  });
+  return el;
+}
+addEventListener('pointerdown', e => { if (openRow && !openRow.contains(e.target)) openRow.shut(); }, true);
+const drop = (r, ids = [r.id]) => { const un = S.remove(ids); render(); toast(`「${r.name}」を消しました`, un); };
 const nextO = list => (list.length ? list[list.length - 1].o : 0) + 1;
 
 /* ---------- 画面の切り替え ---------- */
@@ -122,12 +158,12 @@ function syncBtn() {
   return h('button', { class: 'syncb' + (st === '同期ずみ' ? ' ok' : ''), onclick: () => (Y.ready() ? doSync(true) : navigator.onLine ? Y.login() : toast('つながったら同期できます。変更は端末に残っています')) }, st);
 }
 function render() {
+  if (swiping) { lateDraw = true; return; }
   if (document.querySelector('dialog[open]')) return;
   const [p, id] = location.hash.slice(1).split('/').filter(Boolean), key = location.hash, y = scrollY;
   const same = key === page; page = key;
   let body;
-  if (!S.all('cat').length) body = vSetup();
-  else if (p === 'trip' && S.get(id)) body = vTrip(S.get(id));
+  if (p === 'trip' && S.get(id)) body = vTrip(S.get(id));
   else if (p === 'new' || p === 'edit') body = vForm(p === 'edit' ? S.get(id) : null, id);
   else if (p === 'pack' && S.get(id)) body = vPack(S.get(id));
   else if (p === 'bags') body = vBags(id);
@@ -139,30 +175,11 @@ function render() {
 }
 
 /* ---------- はじめて ---------- */
-let pick = null;
-const addPackr = () => { const l = S.all('cat').length ? packrRecords(S.recs) : []; if (l.length) { S.accept(l); Y.markDirty(); } };
-function vSetup() {
-  bar('はじめに', null);
-  pick ||= new Set([...SEED_CATS.flatMap(c => c.items.map((x, i) => (x[2] ? null : c.key + i))), ...SEED_LOCAL.map((_, i) => 'local' + i)].filter(Boolean));
-  const chip = (id, x) => h('label', { class: 'chip' }, h('input', { type: 'checkbox', checked: pick.has(id), onchange: e => { e.target.checked ? pick.add(id) : pick.delete(id); } }), h('span', null, x[0], h('small', null, ruleText(x[1] ?? 1))));
-  const start = () => {
-    const out = [];
-    SEED_CATS.forEach((c, n) => {
-      out.push({ id: 'cat-' + c.key, k: 'cat', g: c.g, name: c.name, icon: c.icon, on: c.on, o: n + 1 });
-      c.items.forEach((x, i) => out.push({ id: `tpl-${c.key}-${i}`, k: 'tpl', cat: 'cat-' + c.key, name: x[0], rule: x[1] ?? 1, off: pick.has(c.key + i) ? 0 : 1, o: i + 1 }));
-      (c.cand || '').split('、').filter(Boolean).forEach((x, i) => out.push({ id: `tpl-${c.key}-c${i}`, k: 'tpl', cat: 'cat-' + c.key, name: x, rule: 1, off: 1, o: 50 + i }));
-    });
-    SEED_LOCAL.forEach((x, i) => out.push({ id: `tpl-local-${i}`, k: 'tpl', cat: '', local: 1, name: x[0], rule: 1, off: pick.has('local' + i) ? 0 : 1, o: i + 1 }));
-    S.seed(out); addPackr(); pick = null; render();
-  };
-  return [
-    h('section', { class: 'card pad' }, h('h2', null, '初期リストを選ぶ'), h('p', null, 'ローマ旅行のリストが土台です。使わないものをタップして外してください。外したものも無効のまま残るので、あとから戻せます。'), h('p', { class: 'note' }, 'ホテル・電車・キャンプなどには、パッカーと同じ持ち物が入ります。旅行でカテゴリを選んだときだけ、リストに出ます。'),
-      Y.configured() ? h('button', { class: 'btn', onclick: Y.login }, '別の端末のデータをGoogleドライブから読み込む') : '',
-      h('button', { class: 'btn', onclick: importFile }, 'バックアップファイルから戻す')),
-    SEED_CATS.filter(c => c.items.length).map(c => h('section', { class: 'card pad' }, h('h3', null, c.icon + ' ' + c.name), h('div', { class: 'chips' }, c.items.map((x, i) => chip(c.key + i, x))))),
-    h('section', { class: 'card pad' }, h('h3', null, '🛒 現地で買うもの'), h('div', { class: 'chips' }, SEED_LOCAL.map((x, i) => chip('local' + i, x)))),
-    h('div', { class: 'stick' }, h('button', { class: 'btn main', onclick: start }, 'このリストではじめる'))];
-}
+// はじめて開いたら初期リストを全部入れておく。編集時刻をいちばん古くしてあるので、同期すれば別の端末での編集が勝つ
+const addPackr = () => {
+  const l = [...S.recs.values()].some(r => r.k === 'cat') ? packrRecords(S.recs) : [...defaults().values()];
+  if (l.length) { S.accept(l); Y.markDirty(); }
+};
 
 /* ---------- 1. 旅行の一覧 ---------- */
 const hue = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
@@ -189,7 +206,8 @@ function vHome() {
   };
   return [
     h('div', { class: 'pair' }, h('button', { class: 'btn line', onclick: () => go('master') }, '初期リスト'), h('button', { class: 'btn main', onclick: () => { draft = null; go('new'); } }, '⊕ 旅行の追加')),
-    trips.length ? '' : h('p', { class: 'empty' }, 'まだ旅行がありません。行き先と日程を入れると、初期リストから持ち物を作ります。'),
+    trips.length ? '' : [h('p', { class: 'empty' }, '「旅行の追加」で行き先と日程を入れ、アクティビティを選ぶと、持ち物のリストができます。いらない物は左にスワイプで消せます。'),
+      h('section', { class: 'card pad' }, h('h3', null, 'もう別の端末で使っているとき'), Y.configured() ? h('button', { class: 'btn main wide', onclick: () => (Y.ready() ? doSync(true) : Y.login()) }, 'Googleドライブから読み込む') : '', h('button', { class: 'btn wide', onclick: importFile }, 'バックアップファイルから読み込む'))],
     up.length ? [h('h2', { class: 'sec' }, '次の旅行'), h('div', { class: 'grid' }, up.map(card))] : '',
     old.length ? [h('h2', { class: 'sec' }, '前回の旅行'), h('div', { class: 'grid' }, old.map(card))] : ''];
 }
@@ -220,8 +238,8 @@ function vForm(trip, id) {
     draft = { key: location.hash, name: base?.name || '', lat: base?.lat, lon: base?.lon, place: base?.place || '', start, end: trip ? trip.end : '', wash: base ? base.wash || 0 : settings().wash || 0, cats: new Set(cats), from: src?.id || '', step: 1, bags: new Set(base ? base.bags || [] : S.all('bag').map(b => b.id)) };
   }
   const d = draft;
-  bar(d.step === 2 ? 'カテゴリの選択' : trip ? '旅行を直す' : '新しい旅行', d.step === 2 ? () => { d.step = 1; page = ''; render(); } : trip ? 'trip/' + trip.id : '');
-  const nights = h('p', { class: 'nights' }), save = h('button', { class: 'btn main', onclick: () => saveTrip(trip) }, trip ? '保存する' : '旅行の作成'), next = h('button', { class: 'btn main', onclick: () => { d.step = 2; page = ''; render(); } }, 'カテゴリの選択');
+  bar(d.step === 2 ? 'アクティビティの選択' : trip ? '旅行を直す' : '新しい旅行', d.step === 2 ? () => { d.step = 1; page = ''; render(); } : trip ? 'trip/' + trip.id : '');
+  const nights = h('p', { class: 'nights' }), save = h('button', { class: 'btn main', onclick: () => saveTrip(trip) }, trip ? '保存する' : '旅行の作成'), next = h('button', { class: 'btn main', onclick: () => { d.step = 2; page = ''; render(); } }, 'アクティビティの選択');
   const ok = () => {
     const good = d.start && d.end && d.end >= d.start;
     nights.textContent = good ? stay(d) + (diffDays(d.start, d.end) > 365 ? '（日付を確かめてください）' : '') : d.start && d.end ? '帰る日が出発日より前になっています' : '日程を入れると泊数が出ます';
@@ -344,7 +362,7 @@ function vTrip(t) {
     el = h('div', { class: 'item' + (i.done ? ' done' : ''), 'data-sort': '', 'data-n': i.name },
       h('button', { class: 'chk', role: 'checkbox', 'aria-checked': String(!!i.done), 'aria-label': i.name, 'data-chk': i.id, onclick: () => { S.patch(i.id, { done: i.done ? 0 : 1 }); render(); document.querySelector(`[data-chk="${i.id}"]`)?.focus({ preventScroll: true }); } }, h('span', null, '✓')),
       h('button', { class: 'nm', onclick: () => itemSheet(i, t) }, h('span', null, i.name)), view.sort ? grip(() => el, list, n) : isTodo(i) ? '' : h('div', { class: 'qty', role: 'group', 'aria-label': i.name + 'の数' }, qb(i, q, -1), h('output', null, q), qb(i, q, 1)));
-    return hold(el, list, n, full);
+    hold(el, list, n, full); return view.sort ? el : swipe(el, () => drop(i));
   };
   const show = a => (view.left && !view.sort ? a.filter(i => !i.done) : a);
   const add = (tc, isLocal) => {
@@ -362,12 +380,12 @@ function vTrip(t) {
     h('div', { id: 'wx', 'data-id': t.id }), local ? '' : packCard(t),
     view.q != null ? h('input', { type: 'text', id: 'q', value: view.q, placeholder: '持ち物をさがす', 'aria-label': '持ち物をさがす', oninput: e => { view.q = e.target.value; filter(); } }) : '',
     h('div', { class: 'tools' }, h('button', { 'aria-pressed': String(view.left), onclick: () => { view.left = !view.left; render(); } }, '残りだけ'), h('button', { 'aria-pressed': String(view.sort), onclick: () => { view.sort = !view.sort; render(); } }, '並べ替え'), h('button', { onclick: () => pasteSheet(t) }, 'まとめて足す')),
-    h('p', { class: 'note' }, '持ち物は、長押しすると上下に動かせます。'),
-    local ? h('section', { class: 'sect' }, h('div', { class: 'cath' }, h('i', null, '🛒'), h('h2', null, '現地で買うもの'), h('span', { class: 'cnt' }, `${dn(loc)} / ${loc.length}`)), h('div', null, show(loc).map((i, n, a) => row(i, a, n, loc))), add('', true))
+    h('p', { class: 'note' }, '持ち物は、長押しで上下に動かせます。左にスワイプすると消せます。'),
+    local ? h('section', { class: 'sect' }, h('div', { class: 'cath' }, h('i', null, '🛒'), h('h2', null, '現地で買うもの'), h('span', { class: 'cnt' }, `${dn(loc)} / ${loc.length}`)), h('div', { class: 'rows' }, show(loc).map((i, n, a) => row(i, a, n, loc))), add('', true))
       : tcs.map(c => {
         const a = home.filter(i => i.tc === c.id), s = show(a), shut = view.shut.has(c.id) && !view.q, tot = total(a);
         return h('section', { class: 'sect' }, h('div', { class: 'cath' }, h('i', null, c.icon), h('h2', null, c.name), tot > a.length ? h('small', null, `計${tot}個`) : '', h('span', { class: 'cnt' + (a.length && dn(a) === a.length ? ' full' : '') }, `${dn(a)} / ${a.length}`), h('button', { class: 'ic', 'aria-label': `${c.name}のメニュー`, onclick: () => tcMenu(c, a, t) }, '•••'), h('button', { class: 'ic', 'aria-label': c.name, 'aria-expanded': String(!shut), onclick: () => { shut ? view.shut.delete(c.id) : view.shut.add(c.id); render(); } }, shut ? '﹀' : '︿')),
-          shut ? '' : [h('div', null, s.map((i, n) => row(i, s, n, a))), add(c.id, false)]);
+          shut ? '' : [h('div', { class: 'rows' }, s.map((i, n) => row(i, s, n, a))), add(c.id, false)]);
       }),
     !local ? h('button', { class: 'btn line wide', onclick: () => catSheet(null, t) }, '＋ カテゴリの追加') : '',
     h('div', { class: 'dock', role: 'group', 'aria-label': 'どこで用意するか' }, [['home', '🧳 日本で用意', home], ['local', '🛒 現地で買う', loc]].map(([v, x, a]) => h('button', { class: v, 'aria-pressed': String(view.tab === v), onclick: () => { view.tab = v; page = ''; render(); } }, x, h('small', null, `${dn(a)} / ${a.length}`))))];
@@ -580,11 +598,18 @@ function vMaster(id) {
   const tpls = x => S.all('tpl', t => (x === 'local' ? t.local : t.cat === x && !t.local)), cats = S.all('cat');
   if (id === 'local' || S.get(id)) return vMasterCat(id, tpls(id));
   bar('リストのカスタマイズ', '', syncBtn(), h('button', { class: 'ic', 'aria-label': 'カテゴリを足す', onclick: () => catSheet(null) }, '＋'));
-  const line = (x, icon, name, sub) => { const a = tpls(x), on = a.filter(t => !t.off).length; return h('div', { class: 'mrow' }, h('button', { class: 'nm', onclick: () => go('master/' + x) }, h('i', null, icon), h('span', null, h('b', null, name), h('small', null, `${on}件${a.length > on ? `（ほかに候補${a.length - on}件）` : ''}${sub}`))), x === 'local' ? '' : h('button', { class: 'ic', 'aria-label': `${name}のメニュー`, onclick: () => catSheet(S.get(x)) }, '•••'), h('span', { class: 'arr', 'aria-hidden': 'true' }, '›')); };
-  return [h('p', { class: 'sub' }, '旅行でカテゴリを選ぶと、有効にした項目が自動で入ります。'),
-    [...new Set([...GROUPS, ...cats.map(c => c.g)])].filter(g => cats.some(c => c.g === g)).map(g => h('section', { class: 'plain' }, h('h2', null, g), h('div', { class: 'card' }, cats.filter(c => c.g === g).map(c => line(c.id, c.icon, c.name, c.on ? '・いつも選ぶ' : ''))))),
+  const line = (x, icon, name, sub) => { const a = tpls(x), on = a.filter(t => !t.off).length; const el = h('div', { class: 'mrow' }, h('button', { class: 'nm', onclick: () => go('master/' + x) }, h('i', null, icon), h('span', null, h('b', null, name), h('small', null, `${on}件${a.length > on ? `（ほかに候補${a.length - on}件）` : ''}${sub}`))), x === 'local' ? '' : h('button', { class: 'ic', 'aria-label': `${name}のメニュー`, onclick: () => catSheet(S.get(x)) }, '•••'), h('span', { class: 'arr', 'aria-hidden': 'true' }, '›')); return x === 'local' ? el : swipe(el, () => drop(S.get(x), [x, ...a.map(t => t.id)])); };
+  const gone = () => [...defaults().values()].filter(r => r.k === 'cat' && !S.get(r.id));
+  return [h('p', { class: 'sub' }, '旅行でカテゴリを選ぶと、有効にした項目が自動で入ります。いらないカテゴリは、左にスワイプすると消せます。'),
+    [...new Set([...GROUPS, ...cats.map(c => c.g)])].filter(g => cats.some(c => c.g === g)).map(g => h('section', { class: 'plain' }, h('h2', null, g), h('div', { class: 'card rows' }, cats.filter(c => c.g === g).map(c => line(c.id, c.icon, c.name, c.on ? '・いつも選ぶ' : ''))))),
     h('section', { class: 'plain' }, h('h2', null, '現地で買う'), h('div', { class: 'card' }, line('local', '🛒', '現地で買うもの', ''))),
+    gone().length ? h('button', { class: 'btn line wide', onclick: () => backSheet(gone()) }, '消したカテゴリを戻す') : '',
     h('button', { class: 'btn line wide', onclick: () => pasteSheet(null) }, 'まとめて足す')];
+}
+function backSheet(list) {
+  sheet('消したカテゴリを戻す', close => [h('p', null, '選ぶと、最初の持ち物といっしょに戻ります。'), h('div', { class: 'chips' }, list.map(c => h('button', { class: 'btn', onclick: () => {
+    S.put(...[...defaults().values()].filter(r => r.id === c.id || (r.k === 'tpl' && r.cat === c.id && !S.get(r.id)))); close(); toast(`「${c.name}」を戻しました`);
+  } }, `${c.icon} ${c.name}`)))]);
 }
 function vMasterCat(id, list) {
   const c = S.get(id), isL = id === 'local';
@@ -592,13 +617,13 @@ function vMasterCat(id, list) {
   const row = (i, n) => { const el = h('div', { class: 'item' + (i.off ? ' off' : ''), 'data-sort': '' },
     h('button', { class: 'chk', role: 'checkbox', 'aria-checked': String(!i.off), 'aria-label': i.name + 'を有効にする', 'data-chk': i.id, onclick: () => { S.patch(i.id, { off: i.off ? 0 : 1 }); render(); document.querySelector(`[data-chk="${i.id}"]`)?.focus({ preventScroll: true }); } }, h('span', null, '✓')),
     h('button', { class: 'nm', onclick: () => itemSheet(i) }, h('span', null, i.name), h('small', null, ruleText(i.rule) || (i.cat === 'cat-todo' ? '' : '1個'))),
-    h('button', { class: 'delb', 'aria-label': `${i.name}を消す`, onclick: () => { const un = S.remove([i.id]); render(); toast(`「${i.name}」を消しました`, un); } }, '✕'), grip(() => el, list, n)); return hold(el, list, n); };
+    h('button', { class: 'delb', 'aria-label': `${i.name}を消す`, onclick: () => drop(i) }, '✕'), grip(() => el, list, n)); return swipe(hold(el, list, n), () => drop(i)); };
   const inp = h('input', { type: 'text', placeholder: '持ち物の追加…', 'aria-label': '持ち物の追加', enterkeyhint: 'done', 'data-add': id });
-  return [h('section', { class: 'sect' }, h('div', null, list.map(row)), h('form', { class: 'add', onsubmit: e => {
+  return [h('section', { class: 'sect' }, h('div', { class: 'rows' }, list.map(row)), h('form', { class: 'add', onsubmit: e => {
     e.preventDefault(); const got = parseItems(inp.value); if (!got.length) return; let o = nextO(list);
     S.put(...got.map(g => ({ id: S.uid(), k: 'tpl', cat: isL ? '' : id, name: g.name, rule: g.rule, local: isL ? 1 : 0, o: o++ }))); render(); document.querySelector('[data-add]')?.focus({ preventScroll: true });
   } }, inp, h('button', { class: 'btn', type: 'submit' }, '足す'))),
-    h('p', { class: 'note' }, '丸をタップすると、有効・無効が切り替わります。無効のものは候補として残り、旅行には入りません。名前をタップすると、数や大きさを直せます。作成ずみの旅行は変わりません。')];
+    h('p', { class: 'note' }, '左にスワイプすると消せます。丸をタップすると、有効・無効が切り替わります。無効のものは候補として残り、旅行には入りません。名前をタップすると、数や大きさを直せます。作成ずみの旅行は変わりません。')];
 }
 
 /* ---------- 設定・同期 ---------- */
@@ -608,7 +633,7 @@ async function doSync(loud) {
   try { const r = await Y.sync(); syncErr = ''; if (loud && r.ok) toast('同期しました'); } catch (e) { syncErr = e.message; if (loud) toast('同期できませんでした。変更は端末に残っています'); }
   syncing = false; if (!busyTyping()) render(); if (!syncErr && Y.dirty()) later();
 }
-const busyTyping = () => dragging || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && (document.activeElement.value || /^#(new|edit)/.test(location.hash));
+const busyTyping = () => dragging || swiping || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && (document.activeElement.value || /^#(new|edit)/.test(location.hash));
 const later = () => { clearTimeout(syncT); syncT = setTimeout(() => (busyTyping() ? later() : doSync()), 3000); };
 function importFile() {
   const f = h('input', { type: 'file', accept: '.json,application/json' });
@@ -633,7 +658,7 @@ function vSettings() {
 /* ---------- 新しい版 ---------- */
 // iPhoneのホーム画面のアプリは前の画面のまま再開するので、戻ってきたときにも新しい版を見に行く。
 // 切りかわったら読み直す。ただし書きかけや操作の途中は待つ
-const canReload = () => /^#?$|^#(trip|master)/.test(location.hash) && !dragging && !document.querySelector('dialog[open], .show') && !$('#app').textContent.includes('このリストではじめる')
+const canReload = () => /^#?$|^#(trip|master)/.test(location.hash) && !dragging && !swiping && !document.querySelector('dialog[open], .show')
   && ![...document.querySelectorAll('#app input:not([type=checkbox]), #app textarea')].some(e => e.value !== e.defaultValue);
 function watchVersion() {
   const sw = navigator.serviceWorker; if (!sw) return;
@@ -656,6 +681,6 @@ function watchVersion() {
   new MutationObserver(() => { const el = $('#wx'); if (el && !el.dataset.on) { el.dataset.on = 1; const t = S.get(el.dataset.id); drawWx(t); if (t.lat != null && t.end >= todayIso()) loadWx(t); } }).observe($('#app'), { childList: true });
   render();
   if (back && back !== 'ok') toast(back === 'access_denied' ? 'Googleドライブとつなぐのをやめました' : 'Googleのログインを確認できませんでした。もう一度お試しください');
-  doSync(back === 'ok');
+  doSync(back === 'ok').then(() => { if (back === 'ok' && !syncErr && !S.all('trip').length) toast('つながりましたが、旅行のデータがまだありません。使っている端末でも「Googleドライブとつなぐ」を押してください'); });
   watchVersion();
 })();

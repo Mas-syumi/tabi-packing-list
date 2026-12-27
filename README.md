@@ -33,7 +33,7 @@ Googleのログインは約1時間で切れる。切れているあいだの変�
    - `https://mas-syumi.github.io/tabi-packing-list/`
    - `http://localhost:5178/`
 4. できたクライアントIDを `config.js` の `GOOGLE_CLIENT_ID` に入れる。**クライアントシークレットは使わないので、どこにも書かない**
-5. `sw.js` の版（`v16`）を1つ上げて公開し、アプリの 設定 →「Googleドライブとつなぐ」
+5. `sw.js` の版（`v17`）を1つ上げて公開し、アプリの 設定 →「Googleドライブとつなぐ」
 
 ## 手元で動かす・直す
 

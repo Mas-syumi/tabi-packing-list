@@ -28,16 +28,18 @@ export function ruleText(rule) {
 }
 
 // 端末間の合流：記録1件ごとに、更新時刻 u の新しいほうを採る。削除も del:1 の記録として残すので復活しない
+// 同じ時刻（どちらも初期リストのまま）のときは、本人が選んだ跡のあるほうを採る：無効 > 有効 > 選ばなかったカテゴリ
+const rank = r => (r.del ? 0 : r.off ? 2 : 1), newer = (a, b) => a.u > b.u || (a.u === b.u && rank(a) > rank(b));
 export function mergeRecs(local, remote) {
   const take = [], seen = new Map();
   for (const r of remote) {
     if (!r || typeof r.id !== 'string' || typeof r.k !== 'string' || !Number.isFinite(r.u)) continue;
     const s = seen.get(r.id);
-    if (!s || r.u > s.u) seen.set(r.id, r);
+    if (!s || newer(r, s)) seen.set(r.id, r);
   }
-  for (const r of seen.values()) { const l = local.get(r.id); if (!l || r.u > l.u) take.push(r); }
+  for (const r of seen.values()) { const l = local.get(r.id); if (!l || newer(r, l)) take.push(r); }
   let ahead = false;
-  for (const l of local.values()) { const r = seen.get(l.id); if (!r || l.u > r.u) { ahead = true; break; } }
+  for (const l of local.values()) { const r = seen.get(l.id); if (!r || newer(l, r)) { ahead = true; break; } }
   return { take, ahead };
 }
 

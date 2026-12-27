@@ -86,3 +86,15 @@ export function packrRecords(recs) {
   }
   return out;
 }
+// 初期リストの全部（id → 記録）。最初の画面と、消したカテゴリを戻すときに使う
+export function defaults() {
+  const m = new Map(), add = r => m.set(r.id, { ...r, u: 1 });
+  SEED_CATS.forEach((c, n) => {
+    add({ id: 'cat-' + c.key, k: 'cat', g: c.g, name: c.name, icon: c.icon, on: c.on, o: n + 1 });
+    c.items.forEach((x, i) => add({ id: `tpl-${c.key}-${i}`, k: 'tpl', cat: 'cat-' + c.key, name: x[0], rule: x[1] ?? 1, off: x[2] ? 1 : 0, o: i + 1 }));
+    (c.cand || '').split('、').filter(Boolean).forEach((x, i) => add({ id: `tpl-${c.key}-c${i}`, k: 'tpl', cat: 'cat-' + c.key, name: x, rule: 1, off: 1, o: 50 + i }));
+  });
+  SEED_LOCAL.forEach((x, i) => add({ id: `tpl-local-${i}`, k: 'tpl', cat: '', local: 1, name: x[0], rule: 1, off: 0, o: i + 1 }));
+  packrRecords(m).forEach(r => m.set(r.id, r));
+  return m;
+}
