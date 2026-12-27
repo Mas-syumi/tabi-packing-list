@@ -101,3 +101,4 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weig
 .set>.seg{justify-self:start}
 .set details .note{margin:6px 0 4px}
 details.card.set{padding:0 16px}details.card.set>summary{min-height:52px;font-weight:600;font-size:1rem;color:var(--ink)}.set .in{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);padding:0 0 16px}
+.showdone{display:block;width:100%;min-height:44px;text-align:left;padding-left:40px;color:var(--main);font-size:.9rem;border-bottom:1px solid var(--line)}

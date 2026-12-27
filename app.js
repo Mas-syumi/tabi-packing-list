@@ -180,7 +180,9 @@ function alsoTrip(gone, added, msg, un, kids = []) { // kids: カテゴリとい
 const nextO = list => (list.length ? list[list.length - 1].o : 0) + 1;
 
 /* ---------- 画面の切り替え ---------- */
-let page = '', view = { tab: 'home', left: false, q: null, shut: new Set() }, draft = null, wx = {};
+let page = '', view = { tab: 'home', left: false, lc: new Map(), q: null, shut: new Set() }, draft = null, wx = {};
+// 残りだけ表示するか。カテゴリごとに選んであれば、そちらを使う（旅行全体で切り替えると、全部がそろう）
+const leftOf = tc => view.lc.get(tc) ?? view.left, setLeft = v => { view.left = v; view.lc.clear(); render(); };
 const go = p => { location.hash = p; };
 let big = '';
 function bar(title, back, ...right) {
@@ -301,7 +303,7 @@ function tripMenu(t) {
   sheet(t.name, c => {
     const b = (x, f, k = '') => h('button', { class: 'btn wide ' + k, onclick: () => { c(); f(); } }, x);
     return [h('p', { class: 'note' }, [`${mdw(t.start)}〜${mdw(t.end)}`, stay(t), t.wash ? `洗濯して${t.wash}日分` : ''].filter(Boolean).join('・')),
-      here ? b(view.left ? '全部の持ち物を表示する' : '残りだけ表示する', () => { view.left = !view.left; render(); }) : '',
+      here ? b(view.left ? '完了も表示する' : '残りだけ表示する', () => setLeft(!view.left)) : '',
       b('旅行を直す', () => { draft = null; go('edit/' + t.id); }),
       b('この旅行を消す', () => {
         const un = S.remove([t.id, ...[...S.recs.values()].filter(r => r.trip === t.id).map(r => r.id)]); go(''); render(); toast(`「${t.name}」を消しました`, un);
@@ -468,11 +470,11 @@ function vTrip(t) {
   const row = (i, list, n, full) => {
     let el;
     el = h('div', { class: 'item' + (i.done ? ' done' : ''), 'data-sort': '', 'data-n': i.name },
-      h('button', { class: 'chk', role: 'checkbox', 'aria-checked': String(!!i.done), 'aria-label': i.name, 'data-chk': i.id, onclick: () => { S.patch(i.id, { done: i.done ? 0 : 1 }); render(); if (view.left && !i.done) toast(`「${i.name}」をチェックしました`, () => S.patch(i.id, { done: 0 })); document.querySelector(`[data-chk="${i.id}"]`)?.focus({ preventScroll: true }); } }, h('span', null, '✓')),
+      h('button', { class: 'chk', role: 'checkbox', 'aria-checked': String(!!i.done), 'aria-label': i.name, 'data-chk': i.id, onclick: () => { S.patch(i.id, { done: i.done ? 0 : 1 }); render(); if (leftOf(i.local ? '' : i.tc) && !i.done) toast(`「${i.name}」をチェックしました`, () => S.patch(i.id, { done: 0 })); document.querySelector(`[data-chk="${i.id}"]`)?.focus({ preventScroll: true }); } }, h('span', null, '✓')),
       h('button', { class: 'nm', onclick: () => itemSheet(i, t) }, h('span', null, i.name)), isTodo(i) ? '' : qty(i.id), view.q != null ? '' : grip(() => el, list, n, full));
     hold(el, list, n, full); return swipe(el, () => drop(i));
   };
-  const show = a => (view.left ? a.filter(i => !i.done) : a);
+  const show = (a, tc = '') => (leftOf(tc) ? a.filter(i => !i.done) : a);
   const add = (tc, isLocal) => {
     const inp = h('input', { type: 'text', placeholder: '持ち物の追加…', 'aria-label': '項目を足す', enterkeyhint: 'done', 'data-add': tc || 'local' });
     return h('form', { class: 'add', onsubmit: e => {
@@ -485,13 +487,13 @@ function vTrip(t) {
   return [
     h('div', { id: 'wx', 'data-id': t.id }),
     view.q != null ? h('input', { type: 'text', id: 'q', value: view.q, placeholder: '持ち物をさがす', 'aria-label': '持ち物をさがす', oninput: e => { view.q = e.target.value; filter(); } }) : '',
-    view.left ? h('div', { class: 'tools' }, h('button', { 'aria-pressed': 'true', onclick: () => { view.left = false; render(); } }, '残りだけ表示中　✕')) : '',
+    view.left ? h('div', { class: 'tools' }, h('button', { 'aria-pressed': 'true', onclick: () => setLeft(false) }, '残りだけ表示中　✕')) : '',
     local ? h('section', { class: 'sect' }, h('div', { class: 'cath' }, h('i', null, '🛒'), h('h2', null, '現地で買うもの'), h('span', { class: 'cnt' }, `${dn(loc)} / ${loc.length}`)), h('div', { class: 'rows' }, show(loc).map((i, n, a) => row(i, a, n, loc))), add('', true))
       : tcs.map((c, k) => {
-        const a = home.filter(i => i.tc === c.id), s = show(a), shut = view.shut.has(c.id) && !view.q;
+        const a = home.filter(i => i.tc === c.id), s = show(a, c.id), shut = view.shut.has(c.id) && !view.q;
         let sec; const back = () => { const e = document.querySelector(`[data-tc="${c.id}"]`); if (e) scrollBy(0, e.getBoundingClientRect().top - 130); };
         sec = h('section', { class: 'sect', 'data-sort': '', 'data-tc': c.id }, hold(h('div', { class: 'cath' }, h('i', null, c.icon), h('h2', null, c.name), h('span', { class: 'cnt' + (a.length && dn(a) === a.length ? ' full' : '') }, `${dn(a)} / ${a.length}`), h('button', { class: 'ic', 'aria-label': `${c.name}のメニュー`, onclick: () => tcMenu(c, a, t) }, svgIc('dots')), h('button', { class: 'ic', 'aria-label': c.name, 'aria-expanded': String(!shut), onclick: () => { shut ? view.shut.delete(c.id) : view.shut.add(c.id); render(); } }, chev(!shut)), view.q != null ? '' : grip(() => sec, tcs, k, tcs, back)), tcs, k, tcs, () => sec, back),
-          shut ? '' : [h('div', { class: 'rows' }, s.map((i, n) => row(i, s, n, a))), add(c.id, false)]); return sec;
+          shut ? '' : [h('div', { class: 'rows' }, s.map((i, n) => row(i, s, n, a))), view.lc.get(c.id) && a.length > s.length ? h('button', { class: 'showdone', onclick: () => { view.lc.set(c.id, false); render(); } }, `完了の${a.length - s.length}件を表示する`) : '', add(c.id, false)]); return sec;
       }),
     !local ? h('button', { class: 'btn line wide', onclick: () => addSheet(t) }, '＋ アクティビティの追加') : '', local ? '' : packCard(t),
     h('p', { class: 'note', id: 'wxn' }),
@@ -516,6 +518,7 @@ function tcMenu(c, items, t) {
     const b = (x, f, k = '') => h('button', { class: 'btn wide ' + k, onclick: () => { f(); close(); } }, x);
     const have = new Set(S.all('it', i => i.trip === t.id).map(i => i.name)), more = S.all('tpl', x => x.cat === c.cat && !x.local && !have.has(x.name));
     return [more.length ? h('div', { class: 'field' }, h('span', null, '候補から足す（この旅行だけ）'), h('div', { class: 'chips' }, more.map(x => h('button', { class: 'btn', onclick: e => { S.put({ ...fromTpl(t.id, c.id, x), o: nextO(S.all('it', i => i.tc === c.id)) }); e.currentTarget.remove(); } }, '＋ ' + x.name)))) : '',
+      items.length ? b(leftOf(c.id) ? '完了も表示する' : '残りだけ表示する', () => { view.lc.set(c.id, !leftOf(c.id)); render(); }) : '',
       items.length ? b(all ? '全部のチェックを外す' : '全部チェックする', () => S.put(...items.map(i => ({ ...i, done: all ? 0 : 1 })))) : '',
       n > 0 ? b('ひとつ上へ動かす', () => reorder(cs, n, n - 1)) : '', n < cs.length - 1 ? b('ひとつ下へ動かす', () => reorder(cs, n, n + 1)) : '',
       b('この旅行から消す', () => { const un = S.remove([c.id, ...items.map(i => i.id)]); setTimeout(() => toast(`「${c.name}」を消しました`, un)); }, 'danger')];
