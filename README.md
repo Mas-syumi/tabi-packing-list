@@ -25,15 +25,14 @@ Googleのログインは約1時間で切れる。切れているあいだの変�
 
 外へ送るのは、地名（Wikipedia・Open-Meteo）と、座標・日付（Open-Meteo）だけ。
 
-## Googleドライブとつなぐ（最初に1回だけ）
+## Googleドライブとつなぐ（設定ずみ。作り直すときの手順）
 
 1. [Google Cloud の認証情報](https://console.cloud.google.com/apis/credentials)を開く。手帳アプリのプロジェクトを使ってよい（Google Drive API が有効なこと）
 2. 「認証情報を作成」→「OAuth クライアント ID」→ 種類は「ウェブ アプリケーション」
-3. 「承認済みのリダイレクト URI」に次の2つを入れる（最後の `/` も必要）
+3. 「承認済みのリダイレクト URI」に次を入れる（最後の `/` も必要）
    - `https://mas-syumi.github.io/tabi-packing-list/`
-   - `http://localhost:5178/`
 4. できたクライアントIDを `config.js` の `GOOGLE_CLIENT_ID` に入れる。**クライアントシークレットは使わないので、どこにも書かない**
-5. `sw.js` の版（`v17`）を1つ上げて公開し、アプリの 設定 →「Googleドライブとつなぐ」
+5. `sw.js` の版（`v18`）を1つ上げて公開し、アプリの 設定 →「Googleドライブとつなぐ」
 
 ## 手元で動かす・直す
 
