@@ -159,11 +159,17 @@ function bar(title, back, ...right) {
 const onScroll = () => $('#bar').classList.toggle('on', scrollY > 46);
 // Googleのログインが切れて、同期が止まっているか
 let shownNeed = false;
+// ログインの画面へ移ると、端末に書けていない変更が消える。書き終えてから移る
+async function login() {
+  if (S.pending()) await S.flush();
+  if (S.pending()) return toast('保存できていない変更があるので、まだログインできません。端末の空き容量を確かめてください');
+  Y.login();
+}
 const needLogin = () => Y.configured() && Y.linked() && navigator.onLine && !Y.ready() && !syncing;
 function syncBtn() {
   if (!Y.configured() || !Y.linked()) return '';
   const st = syncing ? '同期中…' : !navigator.onLine ? 'オフライン' : !Y.ready() ? '同期する' : syncErr ? '再同期' : Y.dirty() ? '未同期' : '同期済み';
-  return h('button', { class: 'syncb' + (st === '同期済み' ? ' ok' : needLogin() || st === '再同期' ? ' bad' : ''), onclick: () => (Y.ready() ? doSync(true) : navigator.onLine ? Y.login() : toast('つながったら同期できます。変更は端末に残っています')) }, st);
+  return h('button', { class: 'syncb' + (st === '同期済み' ? ' ok' : needLogin() || st === '再同期' ? ' bad' : ''), onclick: () => (Y.ready() ? doSync(true) : navigator.onLine ? login() : toast('つながったら同期できます。変更は端末に残っています')) }, st);
 }
 function render() {
   drawBadge();
@@ -181,10 +187,12 @@ function render() {
   else if (p === 'settings') body = vSettings();
   else body = vHome();
   shownNeed = needLogin();
+  const typed = same ? [...document.querySelectorAll('[data-add]')].filter(e => e.value).map(e => [e.dataset.add, e.value]) : []; // 足す前の書きかけは残す
   const hi = () => { const e = $('.syncw'); return e ? e.offsetHeight + 12 : 0; }, was = hi();
-  const warn = needLogin() && !['new', 'edit', 'settings'].includes(p) ? h('button', { class: 'syncw', onclick: () => Y.login() }, '同期が止まっています。「同期する」を押してね') : '';
+  const warn = needLogin() && !['new', 'edit', 'settings'].includes(p) ? h('button', { class: 'syncw', onclick: login }, '同期が止まっています。「同期する」を押してね') : '';
   const unsaved = S.stuck() ? h('button', { class: 'syncw', onclick: () => S.flush() }, 'この端末に保存できていない変更があります。閉じずに、ここを押してください') : '';
   $('#app').replaceChildren(h('h1', { class: 'big' }, big), unsaved, warn, ...[body].flat(3).filter(Boolean)); if (view.q) filter();
+  typed.forEach(([k, v]) => { const e = [...document.querySelectorAll('[data-add]')].find(x => x.dataset.add === k); if (e) e.value = v; });
   scrollTo(0, same ? y + (y > 46 ? hi() - was : 0) : 0); onScroll();
 }
 
@@ -249,7 +257,7 @@ function vHome() {
   return [
     h('div', { class: 'pair' }, h('button', { class: 'btn main', onclick: () => { draft = null; go('new'); } }, '旅行の追加'), h('button', { class: 'btn line', onclick: () => go('master') }, '初期リストの編集')),
     trips.length ? '' : [h('p', { class: 'empty' }, '「旅行の追加」で行き先と日程を入れ、アクティビティを選ぶと、持ち物のリストができます。いらない物は左にスワイプで消せます。'),
-      h('section', { class: 'card pad' }, h('h3', null, 'もう別の端末で使っているとき'), Y.configured() ? h('button', { class: 'btn main wide', onclick: () => (Y.ready() ? doSync(true) : Y.login()) }, 'Googleドライブから読み込む') : '', h('button', { class: 'btn wide', onclick: importFile }, 'バックアップファイルから読み込む'))],
+      h('section', { class: 'card pad' }, h('h3', null, 'もう別の端末で使っているとき'), Y.configured() ? h('button', { class: 'btn main wide', onclick: () => (Y.ready() ? doSync(true) : login()) }, 'Googleドライブから読み込む') : '', h('button', { class: 'btn wide', onclick: importFile }, 'バックアップファイルから読み込む'))],
     up.length ? [h('h2', { class: 'sec' }, '次の旅行'), h('div', { class: 'grid' }, up.map(card))] : '',
     old.length ? [h('h2', { class: 'sec' }, '前回の旅行'), h('div', { class: 'grid' }, old.map(card))] : ''];
 }
@@ -431,7 +439,7 @@ function vTrip(t) {
   const add = (tc, isLocal) => {
     const inp = h('input', { type: 'text', placeholder: '持ち物の追加…', 'aria-label': '項目を足す', enterkeyhint: 'done', 'data-add': tc || 'local' });
     return h('form', { class: 'add', onsubmit: e => {
-      e.preventDefault(); const got = parseItems(inp.value); if (!got.length) return;
+      e.preventDefault(); const got = parseItems(inp.value); if (!got.length) return; inp.value = '';
       const list = S.all('it', i => i.trip === t.id && !!i.local === isLocal && (isLocal || i.tc === tc)); let o = nextO(list);
       S.put(...got.map(g => ({ id: S.uid(), k: 'it', trip: t.id, tc, name: g.name, rule: g.rule, local: isLocal ? 1 : 0, done: 0, o: o++ }))); render(); document.querySelector(`[data-add="${tc || 'local'}"]`)?.focus({ preventScroll: true });
     } }, inp, h('button', { class: 'btn', type: 'submit' }, '足す'));
@@ -701,7 +709,7 @@ function vMasterCat(id, list) {
     h('button', { class: 'delb', 'aria-label': `${i.name}を消す`, onclick: () => drop(i) }, '✕'), grip(() => el, list, n)); return swipe(hold(el, list, n), () => drop(i)); };
   const inp = h('input', { type: 'text', placeholder: '持ち物の追加…', 'aria-label': '持ち物の追加', enterkeyhint: 'done', 'data-add': id });
   return [h('section', { class: 'sect' }, h('div', { class: 'rows' }, list.map(row)), h('form', { class: 'add', onsubmit: e => {
-    e.preventDefault(); const got = parseItems(inp.value); if (!got.length) return; let o = nextO(list);
+    e.preventDefault(); const got = parseItems(inp.value); if (!got.length) return; inp.value = ''; let o = nextO(list);
     S.put(...got.map(g => ({ id: S.uid(), k: 'tpl', cat: isL ? '' : id, name: g.name, rule: g.rule, local: isL ? 1 : 0, o: o++ }))); render(); document.querySelector('[data-add]')?.focus({ preventScroll: true });
   } }, inp, h('button', { class: 'btn', type: 'submit' }, '足す'))),
     h('p', { class: 'note' }, '左にスワイプすると消せます。丸をタップすると、有効・無効が切り替わります。無効のものは候補として残り、旅行には入りません。名前をタップすると、数や大きさを直せます。作成済みの旅行は変わりません。')];
@@ -711,10 +719,10 @@ function vMasterCat(id, list) {
 let syncing = false, syncErr = '', syncT;
 let checkT;
 async function doSync(loud, quiet) {
-  if (syncing || !Y.ready()) return; syncing = true; if (!quiet) render();
+  if (syncing || !Y.ready()) return; syncing = true; if (!quiet) render(); const was = syncErr; let fresh = !quiet;
   // 書いた直後に、もう1台が古い内容で上書きすることがある。少し待って見に行き、消えていたら入れ直す（同時にならないよう、待ち時間は端末ごとにずらす）
-  try { const r = await Y.sync(); syncErr = ''; clearTimeout(checkT); if (r.wrote) checkT = setTimeout(() => (busyTyping() ? later() : doSync(false, true)), 5000 + Math.random() * 5000); if (loud && r.ok) toast('同期しました'); } catch (e) { syncErr = e.message; if (loud) toast('同期できませんでした。変更は端末に残っています'); }
-  syncing = false; if (!busyTyping()) render(); if (!syncErr && Y.dirty()) later();
+  try { const r = await Y.sync(); syncErr = ''; if (r.changed) fresh = true; clearTimeout(checkT); if (r.wrote) checkT = setTimeout(() => (busyTyping() ? later() : doSync(false, true)), 5000 + Math.random() * 5000); if (loud && r.ok) toast('同期しました'); } catch (e) { syncErr = e.message; if (loud) toast('同期できませんでした。変更は端末に残っています'); }
+  syncing = false; if ((fresh || syncErr !== was) && !busyTyping()) render(); // 見に行っただけで何も変わらなければ、描き直さない if (!syncErr && Y.dirty()) later();
 }
 const busyTyping = () => dragging || swiping || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && (document.activeElement.value || /^#(new|edit)/.test(location.hash));
 const later = () => { clearTimeout(syncT); syncT = setTimeout(() => (busyTyping() ? later() : doSync()), 3000); };
@@ -723,14 +731,19 @@ function importFile() {
   f.onchange = async () => { try { const m = Y.absorb(Y.parseDump(await f.files[0].text())); Y.markDirty(); later(); render(); toast(`${m.take.length}件の記録を取り込みました`); } catch (e) { toast('読み込めませんでした：' + e.message); } };
   f.click();
 }
+// いま使っている sw.js 自身に、必要なファイルが全部そろっているかを聞く
+function offline() {
+  const c = navigator.serviceWorker?.controller; if (!c) return Promise.resolve('オフラインの準備中です。少し待って開き直してください');
+  return new Promise(ok => { const ch = new MessageChannel(); ch.port1.onmessage = e => ok(`アプリの版：${e.data.v}・${e.data.ok ? 'オフラインで開けます' : 'オフラインの準備ができていません。電波のある所で、この画面を開き直してください'}`); setTimeout(() => ok('オフラインの準備を確かめられませんでした。開き直してください'), 15000); c.postMessage('ready', [ch.port2]); });
+}
 function vSettings() {
   bar('設定', '');
-  const ver = h('p', { class: 'note' }); globalThis.caches?.keys().then(ks => { const v = ks.filter(k => k.startsWith('tabi-packing-list-')).pop(); if (!v) return; ver.textContent = 'アプリの版：' + v.split('-').pop(); return caches.open(v).then(c => c.keys()).then(l => { ver.textContent += l.length && navigator.serviceWorker.controller ? '・オフラインで開けます' : '・オフラインの準備中'; }); }).catch(() => {});
+  const ver = h('p', { class: 'note' }); offline().then(x => { ver.textContent = x; });
   const s = settings(), last = Y.lastSync(), washBox = h('span'), dw = () => washBox.replaceChildren(...(settings().wash ? [stepper(settings().wash, 1, v => setSettings({ wash: v }), '用意する日数'), ' 日分を用意'] : [])); dw();
   const when = last ? new Date(last).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'まだ', btn = (x, f, k = '') => h('button', { class: 'btn wide ' + k, onclick: f }, x);
   const link = !Y.configured() ? h('p', null, 'Googleドライブとつなぐ準備がまだです。手順はREADME.mdにあります。それまでは下のバックアップで移せます。')
-    : !Y.linked() ? [h('p', null, '自分のGoogleドライブに置いたファイル1つで、スマホとPCのデータをそろえます。このアプリが作ったファイル以外は見えません。'), btn('Googleドライブとつなぐ', () => Y.login(), 'main')]
-      : [Y.ready() || !navigator.onLine ? h('p', null, navigator.onLine ? `自動で同期しています（最後：${when}）` : `オフラインです。つながったら同期します（最後：${when}）`) : [h('p', null, `Googleのログインが切れたので、同期が止まっています（最後：${when}）`), btn('ログインして同期を再開', () => Y.login(), 'main')], syncErr ? h('p', { class: 'err' }, syncErr) : '',
+    : !Y.linked() ? [h('p', null, '自分のGoogleドライブに置いたファイル1つで、スマホとPCのデータをそろえます。このアプリが作ったファイル以外は見えません。'), btn('Googleドライブとつなぐ', login, 'main')]
+      : [Y.ready() || !navigator.onLine ? h('p', null, navigator.onLine ? `自動で同期しています（最後：${when}）` : `オフラインです。つながったら同期します（最後：${when}）`) : [h('p', null, `Googleのログインが切れたので、同期が止まっています（最後：${when}）`), btn('ログインして同期を再開', login, 'main')], syncErr ? h('p', { class: 'err' }, syncErr) : '',
         h('details', null, h('summary', null, '同期の操作'), Y.ready() ? btn('今すぐ同期', () => doSync(true)) : '', btn('この端末の同期をやめる', () => { Y.unlink(); render(); toast('この端末の同期をやめました。データは残っています'); }))];
   return [h('section', { class: 'card pad set' }, h('h3', null, '同期'), link),
   h('section', { class: 'card pad set' }, h('h3', null, '新しい旅行のとき'), h('div', { class: 'field' }, h('span', null, '洗濯'), h('div', { class: 'row' }, seg([[0, 'しない'], [1, 'する']], s.wash ? 1 : 0, v => { setSettings({ wash: v ? 4 : 0 }); dw(); }), washBox)),
@@ -744,7 +757,7 @@ function vSettings() {
 /* ---------- 新しい版 ---------- */
 // iPhoneのホーム画面のアプリは前の画面のまま再開するので、戻ってきたときにも新しい版を見に行く。
 // 切りかわったら読み直す。ただし書きかけや操作の途中は待つ
-const canReload = () => /^#?$|^#(trip|master)/.test(location.hash) && !dragging && !swiping && !document.querySelector('dialog[open], .show')
+const canReload = () => !S.pending() && /^#?$|^#(trip|master)/.test(location.hash) && !dragging && !swiping && !document.querySelector('dialog[open], .show')
   && ![...document.querySelectorAll('#app input:not([type=checkbox]), #app textarea')].some(e => e.value !== e.defaultValue);
 function watchVersion() {
   const sw = navigator.serviceWorker; if (!sw) return;

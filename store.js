@@ -24,7 +24,8 @@ function write(list) { list.forEach(r => unsaved.set(r.id, r)); flush(); }
 const save = l => new Promise((ok, ng) => {
   const tx = db.transaction('recs', 'readwrite'), s = tx.objectStore('recs');
   tx.oncomplete = () => { l.forEach(r => { if (unsaved.get(r.id) === r) unsaved.delete(r.id); }); ok(); }; tx.onabort = () => ng(tx.error);
-  try { l.forEach(r => s.put(r)); } catch (e) { tx.oncomplete = null; ng(e); tx.abort(); } // 途中で失敗したら、書けた分も含めて取り消す
+  // 端末にもっと新しい記録があるとき（別のタブで直したなど）は、上書きしない
+  try { l.forEach(r => { s.get(r.id).onsuccess = e => { if (!(e.target.result?.u > r.u)) s.put(r); }; }); } catch (e) { tx.oncomplete = null; ng(e); tx.abort(); } // 途中で失敗したら、書けた分も含めて取り消す
 });
 // 書けなかったら、つなぎ直して1件ずつやり直す。それでも残ったものは持っておき、次に書くときや画面に戻ったときにまた試す
 export async function flush() {
@@ -37,6 +38,7 @@ export async function flush() {
   if (failed && !unsaved.size) { failed = false; onSaved(); }
 }
 export const stuck = () => failed;
+export const pending = () => unsaved.size > 0; // 書いている途中のものも含む
 // 時計がずれた端末でも、手元の編集が必ず前の版より新しくなるようにする
 const stamp = id => Math.max(Date.now(), (recs.get(id)?.u || 0) + 1);
 export function put(...list) {
