@@ -163,7 +163,7 @@ function alsoTrip(gone, added, msg, un, kids = []) { // kids: カテゴリとい
   for (const r of added.filter(r => r.k === 'tpl' && !r.off)) {
     const tc = r.local ? '' : `${t.id}:${r.cat}`; if (srcs.has(r.id) || (tc && !S.get(tc) && !put.some(p => p.id === tc))) continue;
     // 同じ名前の物がもうあるとき：同じ所なら足さない。別の所なら、1つずつ足すときだけ、どこにあるかを出して聞く
-    if (has.has(r.name)) { const l = its.filter(i => i.name === r.name); if (!l.length || added.some(x => x.k === 'cat') || put.some(p => p.k === 'it' && p.tc === tc && p.name === r.name) || l.some(i => (r.local ? i.local : !i.local && i.tc === tc))) continue; dup.push([r.name, `「${r.name}」は、${t.name}の${[...new Set(l.map(where))].map(x => `「${x}」`).join('')}にもうあります。`]); }
+    if (has.has(r.name)) { const l = its.filter(i => i.name === r.name); if (added.some(x => x.k === 'cat') || put.some(p => p.k === 'it' && p.tc === tc && sameItem(p, r)) || l.some(i => (r.local ? i.local : !i.local && i.tc === tc))) continue; if (l.length && !dup.some(d => d[0] === r.name)) dup.push([r.name, `「${r.name}」は、${t.name}の${[...new Set(l.map(where))].map(x => `「${x}」`).join('')}にもうあります。`]); }
     has.add(r.name); end[tc] ??= nextO(its.filter(i => (r.local ? i.local : i.tc === tc && !i.local))); put.push({ ...fromTpl(t.id, tc, r), o: end[tc]++ });
   }
   if (!ids.length && !put.length) return plain();
@@ -179,6 +179,7 @@ function alsoTrip(gone, added, msg, un, kids = []) { // kids: カテゴリとい
     if (!del) document.querySelector('[data-add]')?.focus({ preventScroll: true });
   });
 }
+const sameItem = (a, b) => a.name === b.name && JSON.stringify(a.rule) === JSON.stringify(b.rule); // 名前も個数も同じ
 const nextO = list => (list.length ? list[list.length - 1].o : 0) + 1;
 
 /* ---------- 画面の切り替え ---------- */
@@ -776,7 +777,7 @@ function vMasterCat(id, list) {
   const inp = h('input', { type: 'text', placeholder: '持ち物の追加…', 'aria-label': '持ち物の追加', enterkeyhint: 'done', 'data-add': id });
   return [h('section', { class: 'sect' }, h('div', { class: 'rows' }, list.map(row)), h('form', { class: 'add', onsubmit: e => {
     e.preventDefault(); const got = parseItems(inp.value); if (!got.length) return; inp.value = ''; let o = nextO(list);
-    const out = got.filter((g, i) => got.findIndex(x => x.name === g.name) === i).map(g => ({ id: S.uid(), k: 'tpl', cat: isL ? '' : id, name: g.name, rule: g.rule, local: isL ? 1 : 0, o: o++ }));
+    const out = got.filter((g, i) => got.findIndex(x => sameItem(x, g)) === i).map(g => ({ id: S.uid(), k: 'tpl', cat: isL ? '' : id, name: g.name, rule: g.rule, local: isL ? 1 : 0, o: o++ }));
     S.put(...out); render(); document.querySelector('[data-add]')?.focus({ preventScroll: true }); alsoTrip([], out, '', () => S.remove(out.map(r => r.id)));
   } }, plus(inp), inp, h('button', { class: 'btn', type: 'submit' }, '足す'))),
     h('p', { class: 'note' }, '左にスワイプすると消せます。丸をタップすると、有効・無効が切り替わります。無効のものは候補として残り、旅行には入りません。名前をタップすると、直したり消したりできます。消す・足すときは、直近の旅行にも反映するか聞きます。')];
