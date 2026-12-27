@@ -3,7 +3,7 @@ import * as Y from './sync.js';
 import * as N from './net.js';
 import { SEED_BAGS, OLD_BAG_NAMES, packrRecords, dropRecords, tuneRecords, defaults } from './seeds.js';
 import * as K from './pack.js';
-import { tripDays, diffDays, todayIso, addDays, calcQty, itemQty, withQty, ruleText, distanceKm, parseItems } from './logic.js';
+import { tripDays, diffDays, todayIso, addDays, calcQty, itemQty, withQty, ruleText, distanceKm, parseItems, readLink, linkChanges } from './logic.js';
 
 /* ---------- 小道具 ---------- */
 const $ = s => document.querySelector(s);
@@ -495,6 +495,18 @@ function listText(t) {
   return [...cs.map(c => [`# ${c.name}`, ...its.filter(i => !i.local && i[k] === c.id).map(l)].join('\n')), ['# 現地で買うもの', ...its.filter(i => i.local).map(l)].join('\n')].join('\n\n');
 }
 async function copy(text, msg) { try { await navigator.clipboard.writeText(text); toast(msg); } catch { sheet('コピーしてください', () => h('textarea', { rows: 12, readonly: true, onfocus: e => e.target.select() }, text)); } }
+// 変更の入ったリンクで開いたとき。必ず中身を見せて、押されてから入れる
+function openLink() {
+  const [p, id, act, data] = location.hash.slice(1).split('/'); if (p !== 'trip' || act !== 'add') return;
+  const t = S.get(id), o = readLink(data || ''); history.replaceState(null, '', location.pathname + (t ? '#trip/' + id : '')); page = ''; render();
+  if (!t) return toast('この端末にその旅行がまだありません。先に同期してから、もう一度リンクを開いてください');
+  if (!o) return toast('リンクが途中で切れているようです');
+  const c = linkChanges(S.recs, t, o, () => S.uid()); if (!c.text.length) return toast('このリンクの変更は、もう入っています');
+  sheet(`${t.name}に入れる変更`, close => [h('ul', { class: 'chg' }, c.text.map(x => h('li', null, x))), h('div', { class: 'stick' }, h('button', { class: 'btn main wide', onclick: () => {
+    const old = c.put.map(r => S.get(r.id)).filter(Boolean), add = c.put.filter(r => !S.get(r.id)).map(r => r.id);
+    S.put(...c.put); close(); render(); toast(`${c.text.length}件を入れました`, () => { S.remove(add); if (old.length) S.put(...old); render(); });
+  } }, `${c.text.length}件を入れる`))]);
+}
 function pasteSheet(t) {
   sheet(t ? 'まとめて足す' : '初期リストにまとめて足す', close => {
     const key = t ? 'tc' : 'cat', kind = t ? 'it' : 'tpl', ta = h('textarea', { rows: 7, placeholder: '# 服\n- 下着 1日1つ\n- セーター ×2\n\n# 現地で買うもの\n- 洗剤', 'aria-label': '貼り付ける文章' }), pv = h('div'), btn = h('button', { class: 'btn main wide', disabled: true }, '足す');
@@ -700,12 +712,12 @@ function watchVersion() {
   addPackr();
   for (const f of [dropRecords, tuneRecords]) { const l = f(S.recs); if (l.length) { S.accept(l); Y.markDirty(); } }
   SEED_BAGS.forEach((b, i) => { const r = S.get('bag-seed-' + i); if (r?.name === OLD_BAG_NAMES[i]) S.patch(r.id, { name: b.name }); });
-  addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); view.q = null; if (!location.hash.startsWith('#trip')) view.tab = 'home'; render(); });
+  addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); view.q = null; if (!location.hash.startsWith('#trip')) view.tab = 'home'; render(); openLink(); });
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('online', () => { wx = {}; doSync(); if (!busyTyping()) render(); }); addEventListener('offline', () => { if (!busyTyping()) render(); });
   document.addEventListener('visibilitychange', async () => { if (document.hidden) return; await S.reload(); if (!busyTyping()) render(); if (Date.now() - Y.lastSync() > 6e4) doSync(); });
   new MutationObserver(() => { const el = $('#wx'); if (el && !el.dataset.on) { el.dataset.on = 1; const t = S.get(el.dataset.id); drawWx(t); if (t.lat != null && t.end >= todayIso()) loadWx(t); } }).observe($('#app'), { childList: true });
-  render();
+  render(); openLink();
   if (back && back !== 'ok') toast(back === 'access_denied' ? 'Googleドライブとつなぐのをやめました' : 'Googleのログインを確認できませんでした。もう一度お試しください');
   doSync(back === 'ok').then(() => { if (back === 'ok' && !syncErr && !S.all('trip').length) toast('つながりましたが、旅行のデータがまだありません。使っている端末でも「Googleドライブとつなぐ」を押してください'); });
   watchVersion();

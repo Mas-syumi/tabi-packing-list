@@ -68,3 +68,11 @@ test('中身の見直しは一度だけで、後から直したものには触�
   assert.ok(!m.has('seed-tune-1')); const x = [...m.values()].find(r => r.name === '三脚' && r.cat === 'cat-photo'); m.set(x.id, { ...x, off: 0, u: Date.now() + 1e9 });
   assert.ok(!tuneRecords(m, true).some(r => r.id === x.id));
 });
+
+test('リンクの変更は一度だけ入り、チェックはそのまま残る', async () => {
+  const { packLink, readLink, linkChanges } = await import('../logic.js'), t = { id: 't', k: 'trip', start: '2026-12-29', end: '2027-01-04', wash: 4 };
+  const m = new Map([t, { id: 'cat-bus', k: 'cat', name: 'バス', icon: '🚌', o: 10 }, { id: 'tc', k: 'tc', trip: 't', name: '服' }, { id: 'a', k: 'it', trip: 't', tc: 'tc', name: 'セーター', rule: { per: 4 }, done: 1 }].map(r => [r.id, r]));
+  let n = 0; const o = readLink(packLink({ r: [['セーター', '冬のセーター']], q: [['冬のセーター', 5]], a: [['バス', '耳せん'], ['ない', 'x'], ['バス', 3]] })), go = () => linkChanges(m, t, o, () => 'n' + n++), c = go();
+  assert.equal(c.text.length, 3); c.put.forEach(r => m.set(r.id, r)); assert.equal(itemQty(m.get('a'), t), 5); assert.equal(m.get('a').done, 1); assert.equal(m.get('n0').tc, 't:cat-bus');
+  assert.equal(go().text.length, 0); assert.equal(readLink('壊れた'), null); assert.deepEqual(readLink(packLink({ a: 'x' })).a, []);
+});

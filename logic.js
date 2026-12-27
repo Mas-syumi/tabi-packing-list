@@ -78,3 +78,27 @@ export function parseItems(text) {
   }
   return out;
 }
+
+// リンクで受け取った変更（#trip/旅行/add/…）。r = 名前の変更 [前, 後] / q = 数 [名前, 数] / a = 追加 [カテゴリ, 名前]
+// 中身はリンクの # より後ろにだけあり、サーバーには送られない
+export const packLink = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export function readLink(s) {
+  try {
+    const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+    const ok = x => typeof x === 'string' && x.trim() && x.length <= 60, list = (l, g) => (Array.isArray(l) ? l.slice(0, 200).filter(x => Array.isArray(x) && g(x)) : []);
+    return { r: list(o.r, x => ok(x[0]) && ok(x[1])), q: list(o.q, x => ok(x[0]) && Number.isInteger(x[1]) && x[1] > 0 && x[1] < 100), a: list(o.a, x => ok(x[0]) && ok(x[1])) };
+  } catch { return null; }
+}
+// 今の旅に当てたときの変更だけを返す。もう済んでいるものは出ないので、2回押しても増えない
+export function linkChanges(recs, trip, o, uid) {
+  const live = f => [...recs.values()].filter(r => !r.del && f(r)), its = new Map(live(r => r.k === 'it' && r.trip === trip.id && !r.local).map(r => [r.name, r])), cats = live(r => r.k === 'cat'), put = new Map(), text = [], tcs = new Map(live(r => r.k === 'tc' && r.trip === trip.id).map(r => [r.name, r]));
+  for (const [x, y] of o.r) { const i = its.get(x); if (!i || its.has(y)) continue; const n = { ...i, name: y }; its.delete(x); its.set(y, n); put.set(n.id, n); text.push(`${x} → ${y}`); }
+  for (const [x, q] of o.q) { const i = its.get(x); if (!i || itemQty(i, trip) === q) continue; const n = { ...i, ...withQty(i, trip, q) }; its.set(x, n); put.set(n.id, n); text.push(`${x} を ${q}つに`); }
+  for (const [c, name] of o.a) {
+    if (its.has(name)) continue; let tc = tcs.get(c);
+    if (!tc) { const k = cats.find(r => r.name === c); if (!k) continue; tc = { id: `${trip.id}:${k.id}`, k: 'tc', trip: trip.id, cat: k.id, name: k.name, icon: k.icon, o: k.o }; tcs.set(c, tc); put.set(tc.id, tc); }
+    const n = { id: uid(), k: 'it', trip: trip.id, tc: tc.id, name, rule: 1, local: 0, done: 0, o: Math.max(0, ...[...its.values()].filter(r => r.tc === tc.id).map(r => r.o || 0)) + 1 };
+    its.set(name, n); put.set(n.id, n); text.push(`${c}に ${name}`);
+  }
+  return { put: [...put.values()], text };
+}
