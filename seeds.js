@@ -96,7 +96,7 @@ export function defaults() {
   });
   SEED_LOCAL.forEach((x, i) => add({ id: `tpl-local-${i}`, k: 'tpl', cat: '', local: 1, name: x[0], rule: 1, off: 0, o: i + 1 }));
   packrRecords(m).forEach(r => m.set(r.id, r));
-  tuneRecords(m).forEach(r => m.set(r.id, { ...r, u: 1 }));
+  tuneRecords(m, true).forEach(r => r.k !== 'mark' && m.set(r.id, { ...r, u: 1 }));
   return m;
 }
 // 使わないと決めたカテゴリ（2026-12-27）。DROP_AT より前の記録だけを消すので、「消したカテゴリを戻す」で戻したものはそのまま残る
@@ -119,9 +119,10 @@ const TUNE = {
 };
 const tuneRule = n => (n === 'あたたかい肌着' ? D(1, 1) : 1);
 // 一度だけ。消したカテゴリや、この見直しより後に直したものには触らない
-export function tuneRecords(recs) {
-  if (recs.has('seed-tune-1')) return [];
-  const out = [{ id: 'seed-tune-1', k: 'mark', u: TUNE_AT }], m = new Map(recs), all = f => [...m.values()].filter(r => !r.del && f(r)).sort((a, b) => (a.o || 0) - (b.o || 0));
+// 旅行がまだない端末（はじめて開いた・同期する前）では印を付けない。先に印だけが同期されると、ほかの端末で見直しが止まるため
+export function tuneRecords(recs, first = [...recs.values()].some(r => r.k === 'trip' && !r.del)) {
+  if (!first || recs.get('seed-tune-1')?.u >= TUNE_AT + 1) return [];
+  const out = [{ id: 'seed-tune-1', k: 'mark', u: TUNE_AT + 1 }], m = new Map(recs), all = f => [...m.values()].filter(r => !r.del && f(r)).sort((a, b) => (a.o || 0) - (b.o || 0));
   const set = r => { const old = m.get(r.id); if (old && old.u >= TUNE_AT) return; const n = { ...r, u: TUNE_AT }; m.set(r.id, n); out.push(n); }, kill = r => set({ id: r.id, k: r.k, del: 1 });
   for (const [key, t] of Object.entries(TUNE)) {
     const cat = 'cat-' + key; if (!m.has(cat) || m.get(cat).del) continue;
