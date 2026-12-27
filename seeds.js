@@ -99,6 +99,7 @@ export function defaults() {
   tuneRecords(m, true).forEach(r => r.k !== 'mark' && m.set(r.id, { ...r, u: 1 }));
   nameRecords(m).forEach(r => m.set(r.id, { ...r, u: 1 }));
   splitRecords(m, true).forEach(r => r.k !== 'mark' && m.set(r.id, { ...r, u: 1 }));
+  reviseRecords(m, true).forEach(r => r.k !== 'mark' && m.set(r.id, { ...r, u: 1 }));
   return m;
 }
 // 分かりにくい名前を直す。ホテルの「予約」は予約確認書のこと
@@ -113,13 +114,60 @@ export function splitRecords(recs, first = [...recs.values()].some(r => r.k === 
   const put = r => out.push({ ...r, u: Math.max(SPLIT_AT, (recs.get(r.id)?.u || 0) + 1) }), face = c => ({ ...c, icon: c.icon === '🎒' ? '🧳' : c.icon });
   if (must && !must.del) {
     put(face(must)); SPLIT.forEach(([id, name, icon, d]) => put({ ...must, id, name, icon, o: must.o + d }));
-    live.filter(r => r.k === 'tpl' && r.cat === 'cat-must' && !r.local && splitTo(r.name)).forEach(r => put({ ...r, cat: splitTo(r.name) }));
+    live.filter(r => r.k === 'tpl' && r.cat === 'cat-must' && !r.local && !/^tpl-must-r/.test(r.id) && splitTo(r.name)).forEach(r => put({ ...r, cat: splitTo(r.name) }));
   }
   for (const tc of live.filter(r => r.k === 'tc' && r.cat === 'cat-must')) {
     const mine = live.filter(r => r.k === 'it' && r.tc === tc.id && !r.local); put(face(tc));
     for (const [cat, name, icon, d] of SPLIT) { const l = mine.filter(r => splitTo(r.name) === cat), id = tc.trip + ':' + cat; if (l.length) put({ ...tc, id, cat, name, icon, o: tc.o + d }); l.forEach(r => put({ ...r, tc: id })); }
   }
   return out;
+}
+// 1カテゴリずつ決めた中身（2026-12-27）。「新しい名前<前の名前」、@ は別のカテゴリから移すもの。ここにない物は外す
+const LISTS = {
+  body: 'スマートウォッチ<時計、メガネ、アクセサリー<ジュエリー',
+  carry: '携帯電話、財布、家の鍵、旅行の日程表、モバイルバッテリー<充電式バッテリー、充電ケーブル、イヤホン<ヘッドホン、デジカメ、常備薬、頭痛薬、ばんそうこう<@toilet:バンドエイド、手の消毒液、ティッシュ・ウェットティッシュ、マスク<@body:マスク、生理用品、筆記用具<@abroad:ペン、傘<@must:傘、ガイドブック<@abroad:旅行ガイド',
+  must: '携帯電話の充電器、スマートウォッチの充電器、デジカメの充電器、電源タップ、圧縮袋、ビニール袋',
+  hotel: '予約確認書', rental: 'タオル', home: '手みやげ<贈り物・プレゼント、バスタオル',
+  plane: '搭乗券、アイマスク、耳せん', train: '電車のチケット', bus: 'バスのチケット、車酔いの薬',
+  car: '運転免許証、車の鍵、ETCカード、ガソリン用のカード、車内用の充電器<車の充電器、車酔いの薬<酔い止め薬',
+  abroad: 'パスポート、Revolut・Wiseカード、クレジットカード、クレジットカード（予備）、現地の現金<ユーロ、海外旅行保険の証書、パスポートのコピー、ビザ、変換プラグ、eSIM・海外用の通信',
+  wear: '下着、靴下、ハンカチ、ブラジャー、キャミソール、ズボン、セーター、シャツ<カジュアルなシャツ、スカート、パジャマ、厚手のコート、マフラー<スカーフ、手袋、ベルト、靴',
+  toilet: '歯ブラシ、歯みがき粉、フロス、シャンプー、コンディショナー、ボディソープ<シャワージェル、ヘアブラシ、コンタクトレンズ、コンタクトの洗浄液<洗浄液、コンタクトの装着液、基礎化粧品<モイスチャライザー、メイク落とし、化粧ポーチ<化粧品バッグ、綿棒、コットン<コットンパッド、日焼け止め、リップクリーム、香水、制汗剤<デオドラント・消臭、爪きり、液体用の透明袋、薬（予備）、生理用品（予備）',
+  work: 'ノートパソコン、ノートパソコンの充電器<ノートパソコン用の充電器、仕事用の携帯電話、仕事用の携帯電話の充電器、名刺、資料、スーツ',
+  photo: 'カメラ、カメラの充電器<カメラのコンセント',
+  dinner: 'きれいめの服、きれいめの靴<ハイヒール、小さいバッグ<イブニングバッグ、アクセサリー<ジュエリー',
+  todo: '飛行機の予約、ホテルの予約、パスポートの有効期限の確認、渡航制限の確認<@abroad:渡航制限の確認、クレジット上限額の増額、渡航先を銀行に知らせる、現地通貨の準備、オンラインチェックイン、ゴミ出し、冷蔵庫の整理、植物の水やり、すべての窓を閉じる、水・ガスの元栓を閉める、電源コンセントを抜く、ホームセキュリティのセット',
+};
+const REV_AT = 1798350455125, REV_SKIP = ['シャツ', 'スカート', 'ビザ']; // 作成済みの旅行には足さないもの
+// 一度だけ。旅行の中で足したもの（初期リストから来ていないもの）と、チェックずみのものは残す
+export function reviseRecords(recs, first = [...recs.values()].some(r => r.k === 'trip' && !r.del)) {
+  if (!first || recs.has('seed-revise-1')) return [];
+  const out = new Map([['seed-revise-1', { id: 'seed-revise-1', k: 'mark', u: REV_AT }]]), live = [...recs.values()].filter(r => !r.del), was = new Map(live.map(r => [r.id, r]));
+  const put = r => out.set(r.id, { ...r, u: Math.max(REV_AT, (recs.get(r.id)?.u || 0) + 1) }), kill = r => put({ id: r.id, k: r.k, del: 1 }), on = key => was.has('cat-' + key);
+  const pool = live.filter(r => r.k === 'tpl' && !r.local), used = new Map(), added = [], from = new Map();
+  for (const [key, list] of Object.entries(LISTS)) if (on(key)) L(list).forEach((x, i) => {
+    const [name, ...old] = x.split('<'), cat = 'cat-' + key;
+    const names = [[key, name], ...old.map(n => (n[0] === '@' ? n.slice(1).split(':') : [key, n]))], hit = names.map(([k, n]) => pool.find(r => !used.has(r.id) && r.cat === 'cat-' + k && r.name === n)).find(Boolean);
+    const r = { ...(hit || { id: `tpl-${key}-r${i}`, k: 'tpl', rule: name === 'キャミソール' ? D(1, 1) : 1 }), cat, name, off: 0, o: i + 1 };
+    if (!hit && recs.has(r.id)) return;
+    used.set(r.id, r); from.set(r.id, names); added.push(r); put(r);
+  });
+  // 自分で足した初期リストの項目（番号の付き方が違う）には触らない
+  pool.filter(r => !used.has(r.id) && /^tpl-/.test(r.id) && LISTS[r.cat.slice(4)]).forEach(kill);
+  live.filter(r => (r.k === 'cat' || r.k === 'tc') && r.name === 'トイレ').forEach(r => put({ ...r, name: '洗面用具' }));
+  for (const t of live.filter(r => r.k === 'trip')) {
+    const its = live.filter(r => r.k === 'it' && r.trip === t.id && !r.local), tc = cat => `${t.id}:${cat}`, names = new Set(), last = {}, keep = r => { names.add(r.name); last[r.tc] = Math.max(last[r.tc] || 0, r.o || 0); };
+    for (const r of its) {
+      const old = was.get(r.src), now = used.get(r.src);
+      if (!now) { const name = r.name.replace(/^\S+ ?Watchの充電器$/, 'スマートウォッチの充電器'), gone = old && LISTS[old.cat.slice(4)] && /^tpl-/.test(old.id) && !r.done && r.name !== '年越しそば'; if (gone) kill(r); else { if (name !== r.name) put({ ...r, name }); keep({ ...r, name }); } continue; }
+      const base = r.name.replace(/（[^）]*）$/, ''), src = from.get(r.src), same = [old.name, ...src.map(x => x[1])].some(n => n === r.name || n === base) || (now.name === 'スマートウォッチ' && /Watch/.test(r.name));
+      const to = was.has(tc(now.cat)) && [old.cat, ...src.map(x => 'cat-' + x[0])].some(c => tc(c) === r.tc) ? tc(now.cat) : r.tc, n = { ...r, name: same ? now.name : r.name, tc: to };
+      if (n.name !== r.name || n.tc !== r.tc) { if (n.tc !== r.tc) n.o = 100 + now.o; put(n); } keep(n);
+    }
+    const srcs = new Set(its.map(r => r.src));
+    for (const x of added) if (was.has(tc(x.cat)) && !srcs.has(x.id) && !names.has(x.name) && !REV_SKIP.includes(x.name)) { const id = `${t.id}:${x.id}`, k = tc(x.cat); names.add(x.name); if (!was.has(id)) put({ id, k: 'it', trip: t.id, tc: k, name: x.name, rule: x.rule, local: 0, done: 0, src: x.id, o: last[k] = (last[k] || 0) + 1 }); }
+  }
+  return [...out.values()];
 }
 // 使わないと決めたカテゴリ（2026-12-27）。DROP_AT より前の記録だけを消すので、「消したカテゴリを戻す」で戻したものはそのまま残る
 const DROP = ['camp', 'cruise', 'second', 'bike', 'ship', 'beach', 'pool', 'winter', 'golf', 'cycle', 'gym', 'hike', 'fes', 'baby'].map(k => 'cat-' + k), DROP_AT = 1798345775444;

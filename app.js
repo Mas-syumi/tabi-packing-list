@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import * as Y from './sync.js';
 import * as N from './net.js';
-import { SEED_BAGS, OLD_BAG_NAMES, packrRecords, dropRecords, tuneRecords, nameRecords, splitRecords, defaults } from './seeds.js';
+import { SEED_BAGS, OLD_BAG_NAMES, packrRecords, dropRecords, tuneRecords, nameRecords, splitRecords, reviseRecords, defaults } from './seeds.js';
 import * as K from './pack.js';
 import { tripDays, diffDays, todayIso, addDays, calcQty, itemQty, withQty, ruleText, distanceKm, parseItems, readLink, linkChanges } from './logic.js';
 
@@ -734,7 +734,7 @@ function watchVersion() {
   try { await S.openStore(); } catch { $('#app').textContent = 'この端末に保存できないため開けません。プライベートブラウズを切って開き直してください。'; return; }
   S.hooks({ error: () => toast('保存できませんでした。端末の空き容量を確かめてください'), change: () => { Y.markDirty(); later(); } });
   addPackr();
-  for (const f of [dropRecords, tuneRecords, nameRecords, splitRecords]) { const l = f(S.recs); if (l.length) { S.accept(l); Y.markDirty(); } }
+  for (const f of [dropRecords, tuneRecords, nameRecords, splitRecords, reviseRecords]) { const l = f(S.recs); if (l.length) { S.accept(l); Y.markDirty(); } }
   SEED_BAGS.forEach((b, i) => { const r = S.get('bag-seed-' + i); if (r?.name === OLD_BAG_NAMES[i]) S.patch(r.id, { name: b.name }); });
   addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); view.q = null; view.qty = null; if (!location.hash.startsWith('#trip')) view.tab = 'home'; render(); openLink(); });
   // iPhoneは何もない所のタップで click が来ないので、触れた時点で閉じる。名前に触れたときは閉じるだけにして、編集は開かない

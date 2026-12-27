@@ -63,9 +63,9 @@ test('中身の見直しは一度だけで、後から直したものには触�
   const { defaults: D, tuneRecords } = await import('../seeds.js'), { estimate } = await import('../pack.js'), m = D();
   assert.equal(tuneRecords(m).length, 0);
   const on = c => [...m.values()].filter(r => r.k === 'tpl' && r.cat === c && !r.off && !r.del).map(r => r.name);
-  assert.equal(on('cat-plane').length, 6); assert.ok(!on('cat-wear').includes('ドレス')); assert.ok(on('cat-abroad').includes('変換プラグ'));
+  assert.equal(on('cat-plane').length, 3); assert.ok(!on('cat-wear').includes('ドレス')); assert.ok(on('cat-abroad').includes('変換プラグ'));
   assert.deepEqual([...m.values()].filter(r => r.k === 'tpl' && !r.del && r.cat !== 'cat-todo' && !estimate(r).known).map(r => r.name), []);
-  assert.ok(!m.has('seed-tune-1')); const x = [...m.values()].find(r => r.name === '三脚' && r.cat === 'cat-photo'); m.set(x.id, { ...x, off: 0, u: Date.now() + 1e9 });
+  assert.ok(!m.has('seed-tune-1')); const x = [...m.values()].find(r => r.name === 'シャツ'); m.set(x.id, { ...x, name: 'カジュアルなシャツ', off: 0, u: Date.now() + 1e9 });
   assert.ok(!tuneRecords(m, true).some(r => r.id === x.id));
 });
 
@@ -84,9 +84,18 @@ test('ホテルの「予約」を「予約確認書」に直し、直したあ�
 });
 test('必需品を3つに分けるのは一度だけで、チェックや数は変えない', async () => {
   const { defaults: D, splitRecords, packrRecords } = await import('../seeds.js'), m = D(), cat = n => [...m.values()].find(r => r.k === 'tpl' && !r.del && r.name === n)?.cat;
-  assert.deepEqual(['メガネ', '財布', '常備薬', '携帯電話の充電器', '傘'].map(cat), ['cat-body', 'cat-carry', 'cat-carry', 'cat-must', 'cat-must']);
+  assert.deepEqual(['メガネ', '財布', '常備薬', '携帯電話の充電器', '傘'].map(cat), ['cat-body', 'cat-carry', 'cat-carry', 'cat-must', 'cat-carry']);
   assert.equal(splitRecords(new Map(m)).length, 0);
   const T = 't1', tc = T + ':cat-must', r = new Map([{ id: T, k: 'trip' }, { id: tc, k: 'tc', trip: T, cat: 'cat-must', name: '必需品', icon: '🎒', o: 1 }, { id: 'a', k: 'it', trip: T, tc, name: '時計', done: 1, rule: 1 }, { id: 'b', k: 'it', trip: T, tc, name: '時計の充電器', rule: 2 }].map(x => [x.id, { ...x, u: 9e12 }]));
   splitRecords(r).forEach(x => r.set(x.id, x));
   assert.equal(r.get('a').tc, T + ':cat-body'); assert.equal(r.get('a').done, 1); assert.equal(r.get('b').tc, tc); assert.ok(!r.has(T + ':cat-carry')); assert.equal(splitRecords(r).length, 0);
+});
+test('決めた中身への見直しは、旅行だけの物とチェックずみの物を残し、一度だけ', async () => {
+  const { reviseRecords } = await import('../seeds.js'), T = 't1', c = k => 'cat-' + k, tc = k => T + ':cat-' + k;
+  const r = new Map([{ id: T, k: 'trip' }, ...['body', 'carry', 'toilet'].flatMap(k => [{ id: c(k), k: 'cat', name: k === 'toilet' ? 'トイレ' : k }, { id: tc(k), k: 'tc', trip: T, cat: c(k), name: k === 'toilet' ? 'トイレ' : k }]),
+    { id: 'tpl-1', k: 'tpl', cat: c('body'), name: '時計' }, { id: 'tpl-2', k: 'tpl', cat: c('body'), name: 'マスク' }, { id: 'tpl-3', k: 'tpl', cat: c('body'), name: 'サングラス' }, { id: 'tpl-4', k: 'tpl', cat: c('toilet'), name: 'ピンセット' }, { id: 'mine', k: 'tpl', cat: c('body'), name: '自分の物' },
+    ...[['a', 'body', 'ABC Watch 9', 'tpl-1'], ['b', 'body', 'マスク', 'tpl-2'], ['c', 'body', 'サングラス', 'tpl-3'], ['d', 'toilet', 'ピンセット', 'tpl-4', 1], ['e', 'body', '旅だけの物']].map(([id, k, name, src, done = 0]) => ({ id, k: 'it', trip: T, tc: tc(k), name, src, done, rule: 1 }))].map(x => [x.id, { ...x, u: 5 }]));
+  reviseRecords(r).forEach(x => r.set(x.id, x)); const g = id => r.get(id);
+  assert.equal(g('a').name, 'スマートウォッチ'); assert.equal(g('b').tc, tc('carry')); assert.ok(g('c').del); assert.ok(!g('d').del && g('d').done); assert.equal(g('e').u, 5); assert.equal(g('mine').u, 5);
+  assert.equal(g(tc('toilet')).name, '洗面用具'); assert.ok([...r.values()].some(x => x.k === 'it' && x.name === 'フロス')); assert.equal(reviseRecords(r).length, 0);
 });
