@@ -48,5 +48,5 @@ export async function weather(trip) {
   }
   return { now, days: out };
 }
-export const wIcon = c => c === 0 ? '☀️' : c <= 2 ? '🌤️' : c === 3 ? '☁️' : c <= 48 ? '🌫️' : c <= 67 || (c >= 80 && c <= 82) ? '🌧️' : c <= 77 || c <= 86 ? '🌨️' : '⛈️';
+export const wIcon = c => c === 0 ? '☀️' : c <= 2 ? '🌤️' : c === 3 ? '☁️' : c <= 48 ? '☁️' : c <= 67 || (c >= 80 && c <= 82) ? '🌧️' : c <= 77 || c <= 86 ? '🌨️' : '⛈️';
 export const wName = c => c === 0 ? '快晴' : c <= 2 ? '晴れ' : c === 3 ? 'くもり' : c <= 48 ? '霧' : c <= 67 || (c >= 80 && c <= 82) ? '雨' : c <= 77 || c <= 86 ? '雪' : '雷雨';

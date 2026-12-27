@@ -212,9 +212,12 @@ function vHome() {
     old.length ? [h('h2', { class: 'sec' }, '前回の旅行'), h('div', { class: 'grid' }, old.map(card))] : ''];
 }
 function tripMenu(t) {
+  const here = location.hash === '#trip/' + t.id;
   sheet(t.name, c => {
     const b = (x, f, k = '') => h('button', { class: 'btn wide ' + k, onclick: () => { c(); f(); } }, x);
-    return [b('コピーして新しい旅行を作る', () => { draft = null; go('new/' + t.id); }), b('行き先・日程・カテゴリを直す', () => { draft = null; go('edit/' + t.id); }),
+    return [h('p', { class: 'note' }, [`${mdw(t.start)}〜${mdw(t.end)}`, stay(t), t.wash ? `洗濯して${t.wash}日分` : ''].filter(Boolean).join('・')),
+      here ? [b(view.left ? '全部の持ち物を表示する' : '残りだけ表示する', () => { view.left = !view.left; render(); }), b(view.sort ? '並べ替えを終わる' : '並べ替える', () => { view.sort = !view.sort; render(); }), b('まとめて足す', () => pasteSheet(t))] : '',
+      b('カバンを選ぶ・入るか見る', () => go('pack/' + t.id)), b('コピーして新しい旅行を作る', () => { draft = null; go('new/' + t.id); }), b('行き先・日程・カテゴリを直す', () => { draft = null; go('edit/' + t.id); }),
       b('写真を選ぶ', () => pickPhoto(t)), S.get('photo-' + t.id)?.file ? h('a', { class: 'note', href: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(S.get('photo-' + t.id).file), target: '_blank', rel: 'noopener' }, '今の写真の出典（Wikimedia Commons）') : '', b('持ち物のチェックを全部外す', () => {
         const a = S.all('it', i => i.trip === t.id && i.done); if (a.length) S.put(...a.map(i => ({ ...i, done: 0 }))); render(); toast('チェックを外しました', () => a.length && S.put(...a));
       }),
@@ -341,15 +344,16 @@ function drawWx(t) {
   if (t.lat == null) return el.replaceChildren(h('p', { class: 'note' }, '行き先を候補から選ぶと、ここに天気が出ます。'));
   if (t.end < todayIso()) return el.replaceChildren();
   if (!c?.days || c.key !== key) return el.replaceChildren(h('p', { class: 'note' }, c?.off ? '天気はつながったときに出ます。' : c?.err ? '天気を取れませんでした。' : '天気を調べています…'));
-  const past = c.days.find(d => d.past), at = new Date(c.at), r = Math.round;
+  const past = c.days.find(d => d.past), at = new Date(c.at), r = Math.round, stamp = `${at.getMonth() + 1}/${at.getDate()} ${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`;
   const col = (top, icon, name, side, foot, cls = '') => h('div', { class: 'day' + cls }, h('b', null, top), h('div', null, h('i', { role: 'img', 'aria-label': name }, icon), side), h('span', null, foot));
   el.replaceChildren(h('div', { class: 'days', tabindex: 0, role: 'group', 'aria-label': '現地の天気' }, c.now ? col('現地の天気', N.wIcon(c.now.code), N.wName(c.now.code), h('strong', null, r(c.now.t) + '°C'), `${r(c.now.min)}°C | ${r(c.now.max)}°C`) : '',
     c.days.map(d => col(mdw(d.date), N.wIcon(d.code), N.wName(d.code), d.rain == null || (d.past ? d.rain < 1 : d.rain < 10) ? '' : h('small', null, '雨', h('br'), d.past ? r(d.rain) + 'mm' : d.rain + '%'), `${r(d.min)}°C | ${r(d.max)}°C`, d.past ? ' past' : ''))),
-    h('p', { class: 'note' }, past ? `点線の日は予報がまだないので、${past.past}年の同じ日の実績です。` : '', `${at.getMonth() + 1}/${at.getDate()} ${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')} 時点・`, h('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener' }, 'Open-Meteo')));
+    past || Date.now() - c.at > 432e5 ? h('p', { class: 'note' }, past ? `点線の日は予報がまだないので、${past.past}年の同じ日の実績です。` : '', Date.now() - c.at > 432e5 ? `${stamp}の予報です。` : '') : '');
+  $('#wxn')?.replaceChildren(`天気は${stamp}時点・`, h('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener' }, 'Open-Meteo'));
 }
 function vTrip(t) {
   const ids = S.all('tc', x => x.trip === t.id).map(c => c.id), allShut = ids.length > 0 && ids.every(i => view.shut.has(i));
-  bar(t.name, '', syncBtn(), h('div', { class: 'grp' }, h('button', { class: 'ic', 'aria-label': allShut ? 'カテゴリを全部ひらく' : 'カテゴリを全部たたむ', onclick: () => { ids.forEach(i => (allShut ? view.shut.delete(i) : view.shut.add(i))); render(); } }, allShut ? '⊞' : '⊟'), h('button', { class: 'ic', 'aria-label': '旅行のメニュー', onclick: () => tripMenu(t) }, '•••'), h('button', { class: 'ic', 'aria-label': '持ち物をさがす', 'aria-pressed': String(view.q != null), onclick: () => { view.q = view.q == null ? '' : null; render(); $('#q')?.focus(); } }, icSearch())));
+  bar(t.name, '', syncBtn(), h('div', { class: 'grp' }, h('button', { class: 'ic', 'aria-label': allShut ? 'カテゴリを全部ひらく' : 'カテゴリを全部たたむ', onclick: () => { ids.forEach(i => (allShut ? view.shut.delete(i) : view.shut.add(i))); render(); } }, icFold(allShut)), h('button', { class: 'ic', 'aria-label': '旅行のメニュー', onclick: () => tripMenu(t) }, '•••'), h('button', { class: 'ic', 'aria-label': '持ち物をさがす', 'aria-pressed': String(view.q != null), onclick: () => { view.q = view.q == null ? '' : null; render(); $('#q')?.focus(); } }, icSearch())));
   const items = S.all('it', i => i.trip === t.id), home = items.filter(i => !i.local), loc = items.filter(i => i.local), dn = a => a.filter(i => i.done).length;
   const local = view.tab === 'local';
   // 描き直しても、押したボタンが指の下から動かないようにする
@@ -373,23 +377,22 @@ function vTrip(t) {
       S.put(...got.map(g => ({ id: S.uid(), k: 'it', trip: t.id, tc, name: g.name, rule: g.rule, local: isLocal ? 1 : 0, done: 0, o: o++ }))); render(); document.querySelector(`[data-add="${tc || 'local'}"]`)?.focus({ preventScroll: true });
     } }, inp, h('button', { class: 'btn', type: 'submit' }, '足す'));
   };
-  const total = a => a.reduce((s, i) => s + itemQty(i, t), 0);
   const tcs = S.all('tc', x => x.trip === t.id);
   return [
-    h('p', { class: 'sub' }, [`${mdw(t.start)}〜${mdw(t.end)}`, stay(t), t.wash ? `洗濯して${t.wash}日分` : '', when(t)].filter(Boolean).join('・')),
-    h('div', { id: 'wx', 'data-id': t.id }), local ? '' : packCard(t),
+    h('div', { id: 'wx', 'data-id': t.id }),
     view.q != null ? h('input', { type: 'text', id: 'q', value: view.q, placeholder: '持ち物をさがす', 'aria-label': '持ち物をさがす', oninput: e => { view.q = e.target.value; filter(); } }) : '',
-    h('div', { class: 'tools' }, h('button', { 'aria-pressed': String(view.left), onclick: () => { view.left = !view.left; render(); } }, '残りだけ'), h('button', { 'aria-pressed': String(view.sort), onclick: () => { view.sort = !view.sort; render(); } }, '並べ替え'), h('button', { onclick: () => pasteSheet(t) }, 'まとめて足す')),
-    h('p', { class: 'note' }, '持ち物は、長押しで上下に動かせます。左にスワイプすると消せます。'),
+    view.left || view.sort ? h('div', { class: 'tools' }, view.left ? h('button', { 'aria-pressed': 'true', onclick: () => { view.left = false; render(); } }, '残りだけ表示中　✕') : '', view.sort ? h('button', { 'aria-pressed': 'true', onclick: () => { view.sort = false; render(); } }, '並べ替えを終わる　✕') : '') : '',
     local ? h('section', { class: 'sect' }, h('div', { class: 'cath' }, h('i', null, '🛒'), h('h2', null, '現地で買うもの'), h('span', { class: 'cnt' }, `${dn(loc)} / ${loc.length}`)), h('div', { class: 'rows' }, show(loc).map((i, n, a) => row(i, a, n, loc))), add('', true))
       : tcs.map(c => {
-        const a = home.filter(i => i.tc === c.id), s = show(a), shut = view.shut.has(c.id) && !view.q, tot = total(a);
-        return h('section', { class: 'sect' }, h('div', { class: 'cath' }, h('i', null, c.icon), h('h2', null, c.name), tot > a.length ? h('small', null, `計${tot}個`) : '', h('span', { class: 'cnt' + (a.length && dn(a) === a.length ? ' full' : '') }, `${dn(a)} / ${a.length}`), h('button', { class: 'ic', 'aria-label': `${c.name}のメニュー`, onclick: () => tcMenu(c, a, t) }, '•••'), h('button', { class: 'ic', 'aria-label': c.name, 'aria-expanded': String(!shut), onclick: () => { shut ? view.shut.delete(c.id) : view.shut.add(c.id); render(); } }, shut ? '﹀' : '︿')),
+        const a = home.filter(i => i.tc === c.id), s = show(a), shut = view.shut.has(c.id) && !view.q;
+        return h('section', { class: 'sect' }, h('div', { class: 'cath' }, h('i', null, c.icon), h('h2', null, c.name), h('span', { class: 'cnt' + (a.length && dn(a) === a.length ? ' full' : '') }, `${dn(a)} / ${a.length}`), h('button', { class: 'ic', 'aria-label': `${c.name}のメニュー`, onclick: () => tcMenu(c, a, t) }, '•••'), h('button', { class: 'ic', 'aria-label': c.name, 'aria-expanded': String(!shut), onclick: () => { shut ? view.shut.delete(c.id) : view.shut.add(c.id); render(); } }, shut ? '﹀' : '︿')),
           shut ? '' : [h('div', { class: 'rows' }, s.map((i, n) => row(i, s, n, a))), add(c.id, false)]);
       }),
-    !local ? h('button', { class: 'btn line wide', onclick: () => catSheet(null, t) }, '＋ カテゴリの追加') : '',
+    !local ? h('button', { class: 'btn line wide', onclick: () => catSheet(null, t) }, '＋ カテゴリの追加') : '', local ? '' : packCard(t),
+    h('p', { class: 'note' }, '持ち物は、長押しで上下に動かせます。左にスワイプすると消せます。', h('span', { id: 'wxn' })),
     h('div', { class: 'dock', role: 'group', 'aria-label': 'どこで用意するか' }, [['home', '🧳 日本で用意', home], ['local', '🛒 現地で買う', loc]].map(([v, x, a]) => h('button', { class: v, 'aria-pressed': String(view.tab === v), onclick: () => { view.tab = v; page = ''; render(); } }, x, h('small', null, `${dn(a)} / ${a.length}`))))];
 }
+const icFold = shut => { const s = document.createElement('span'); s.className = 'fold'; s.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16"/><path d="${shut ? 'M12 8V2m-3 3 3-3 3 3M12 16v6m-3-3 3 3 3-3' : 'M12 2v6m-3-3 3 3 3-3M12 22v-6m-3 3 3-3 3 3'}"/></svg>`; return s; };
 const icSearch = () => { const s = document.createElement('span'); s.className = 'mag'; return s; };
 const filter = () => { const q = (view.q || '').trim().toLowerCase(); document.querySelectorAll('.item[data-n]').forEach(e => { e.hidden = !!q && !e.dataset.n.toLowerCase().includes(q); }); document.querySelectorAll('.sect').forEach(s => { s.hidden = !!q && !s.querySelector('.item:not([hidden])'); }); };
 function tcMenu(c, items, t) {

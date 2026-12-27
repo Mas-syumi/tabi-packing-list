@@ -77,3 +77,4 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weig
 .rows{overflow-x:clip}.sw{position:relative;touch-action:pan-y}.swd{position:absolute;left:100%;top:0;bottom:0;width:100vw;padding:0 0 0 24px;text-align:left;background:#c62828;color:#fff;font-weight:600}
 /* 戻るボタンのない画面は、題名を右上のボタンと同じ行に置く */
 #app.top{margin-top:-54px}
+.fold{display:grid;place-items:center}.bagcard{margin-top:6px}
