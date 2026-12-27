@@ -13,6 +13,17 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <title>旅のパッキングリスト</title>
+<script>
+// 画面の色（自動・ライト・ダーク）。最初の表示から正しい色にするため、ここで決める
+function theme(v) {
+  try { if (v != null) localStorage.setItem('tabi-packing-theme', v); v = localStorage.getItem('tabi-packing-theme'); } catch { /* 保存できなければ、そのときだけ */ }
+  const dark = v === 'dark' || (v !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name=theme-color]').content = dark ? '#121516' : '#ffffff';
+  return v || '';
+}
+theme(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => theme());
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
