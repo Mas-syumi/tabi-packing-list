@@ -84,7 +84,7 @@ test('ホテルの「予約」を「予約確認書」に直し、直したあ�
 });
 test('必需品を3つに分けるのは一度だけで、チェックや数は変えない', async () => {
   const { defaults: D, splitRecords, packrRecords } = await import('../seeds.js'), m = D(), cat = n => [...m.values()].find(r => r.k === 'tpl' && !r.del && r.name === n)?.cat;
-  assert.deepEqual(['メガネ', '財布', '常備薬', '携帯電話の充電器', '傘'].map(cat), ['cat-body', 'cat-carry', 'cat-carry', 'cat-must', 'cat-carry']);
+  assert.deepEqual(['メガネ', '財布', '常備薬', '携帯電話の充電器', '折りたたみ傘'].map(cat), ['cat-body', 'cat-carry', 'cat-carry', 'cat-must', 'cat-carry']);
   assert.equal(splitRecords(new Map(m)).length, 0);
   const T = 't1', tc = T + ':cat-must', r = new Map([{ id: T, k: 'trip' }, { id: tc, k: 'tc', trip: T, cat: 'cat-must', name: '必需品', icon: '🎒', o: 1 }, { id: 'a', k: 'it', trip: T, tc, name: '時計', done: 1, rule: 1 }, { id: 'b', k: 'it', trip: T, tc, name: '時計の充電器', rule: 2 }].map(x => [x.id, { ...x, u: 9e12 }]));
   splitRecords(r).forEach(x => r.set(x.id, x));

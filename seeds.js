@@ -127,7 +127,7 @@ export function splitRecords(recs, first = [...recs.values()].some(r => r.k === 
 // 1カテゴリずつ決めた中身（2026-12-27）。「新しい名前<前の名前」、@ は別のカテゴリから移すもの。ここにない物は外す
 const LISTS = {
   body: 'スマートウォッチ<時計、メガネ、アクセサリー<ジュエリー',
-  carry: '携帯電話、財布、家の鍵、旅行の日程表、モバイルバッテリー<充電式バッテリー、充電ケーブル、イヤホン<ヘッドホン、デジカメ、常備薬、ばんそうこう<@toilet:バンドエイド、手の消毒液、ティッシュ・ウェットティッシュ、マスク<@body:マスク、生理用品、筆記用具<@abroad:ペン、傘<@must:傘、ガイドブック<@abroad:旅行ガイド',
+  carry: '携帯電話、財布、家の鍵、旅行の日程表、モバイルバッテリー<充電式バッテリー、充電ケーブル、イヤホン<ヘッドホン、デジカメ、常備薬、ばんそうこう<@toilet:バンドエイド、手の消毒液、ティッシュ・ウェットティッシュ、マスク<@body:マスク、生理用品、筆記用具<@abroad:ペン、折りたたみ傘<傘<@must:傘、ガイドブック<@abroad:旅行ガイド',
   must: '携帯電話の充電器、スマートウォッチの充電器、デジカメの充電器、電源タップ、圧縮袋、ビニール袋',
   hotel: '予約確認書', rental: 'タオル', home: '手みやげ<贈り物・プレゼント、バスタオル',
   plane: '搭乗券、アイマスク、耳せん', train: '電車のチケット', bus: 'バスのチケット、車酔いの薬',
@@ -228,6 +228,13 @@ export function localRecords(recs, first = [...recs.values()].some(r => r.k === 
   for (const name of ['シャンプー', 'コンディショナー', 'ボディソープ']) for (const r of all) if (r.name === name && !r.local && !r.done && (r.cat || r.tc.split(':')[1]) === 'cat-toilet')
     out.push({ ...r, local: 1, [r.k === 'tpl' ? 'cat' : 'tc']: '', o: end[key(r)] = (end[key(r)] || 0) + 1, u: Math.max(LOCAL_AT, r.u + 1) });
   return out;
+}
+// 「傘」を「折りたたみ傘」にする（初期リストも旅行も）。一度だけ
+const FOLD_AT = 1798351596272;
+export function foldRecords(recs) {
+  const all = [...recs.values()].filter(r => !r.del);
+  if (recs.has('seed-fold-1') || !all.some(r => r.k === 'trip')) return [];
+  return [{ id: 'seed-fold-1', k: 'mark', u: FOLD_AT }, ...all.filter(r => (r.k === 'it' || r.k === 'tpl') && r.name === '傘').map(r => ({ ...r, name: '折りたたみ傘', u: Math.max(FOLD_AT, r.u + 1) }))];
 }
 // 使わないと決めたカテゴリ（2026-12-27）。DROP_AT より前の記録だけを消すので、「消したカテゴリを戻す」で戻したものはそのまま残る
 const DROP = ['camp', 'cruise', 'second', 'bike', 'ship', 'beach', 'pool', 'winter', 'golf', 'cycle', 'gym', 'hike', 'fes', 'baby'].map(k => 'cat-' + k), DROP_AT = 1798345775444;
