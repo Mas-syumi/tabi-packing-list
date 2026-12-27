@@ -16,6 +16,12 @@ export function calcQty(rule, trip) {
   return Math.max(1, n + (Number(rule.plus) || 0));
 }
 export const itemQty = (item, trip) => (item.q > 0 ? item.q : calcQty(item.rule, trip));
+// リストの＋−で数を変える。日数から計算する項目は、この旅行だけの数 q にする（計算と同じ数に戻れば計算どおり）
+export function withQty(item, trip, n) {
+  n = Math.min(99, Math.max(1, n));
+  if (typeof item.rule !== 'object' || !item.rule) return { rule: n, q: 0 };
+  return { q: n === calcQty(item.rule, trip) ? 0 : n };
+}
 export function ruleText(rule) {
   if (typeof rule !== 'object' || !rule) return Number(rule) > 1 ? `${rule}個` : '';
   return (rule.per > 1 ? `${rule.per}日に1つ` : '1日1つ') + (rule.plus > 0 ? `＋予備${rule.plus}` : '') + (rule.max > 0 ? `・最大${rule.max}` : '');

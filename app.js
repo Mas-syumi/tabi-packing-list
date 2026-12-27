@@ -1,9 +1,9 @@
 import * as S from './store.js';
 import * as Y from './sync.js';
 import * as N from './net.js';
-import { SEED_CATS, SEED_LOCAL, SEED_BAGS } from './seeds.js';
+import { SEED_CATS, SEED_LOCAL, SEED_BAGS, OLD_BAG_NAMES } from './seeds.js';
 import * as K from './pack.js';
-import { tripDays, diffDays, todayIso, addDays, calcQty, itemQty, ruleText, distanceKm, parseItems } from './logic.js';
+import { tripDays, diffDays, todayIso, addDays, calcQty, itemQty, withQty, ruleText, distanceKm, parseItems } from './logic.js';
 
 /* ---------- 小道具 ---------- */
 const $ = s => document.querySelector(s);
@@ -313,12 +313,16 @@ function vTrip(t) {
   bar(t.name, '', syncBtn(), h('div', { class: 'grp' }, h('button', { class: 'ic', 'aria-label': allShut ? 'カテゴリを全部ひらく' : 'カテゴリを全部たたむ', onclick: () => { ids.forEach(i => (allShut ? view.shut.delete(i) : view.shut.add(i))); render(); } }, allShut ? '⊞' : '⊟'), h('button', { class: 'ic', 'aria-label': '旅行のメニュー', onclick: () => tripMenu(t) }, '•••'), h('button', { class: 'ic', 'aria-label': '持ち物をさがす', 'aria-pressed': String(view.q != null), onclick: () => { view.q = view.q == null ? '' : null; render(); $('#q')?.focus(); } }, icSearch())));
   const items = S.all('it', i => i.trip === t.id), home = items.filter(i => !i.local), loc = items.filter(i => i.local), dn = a => a.filter(i => i.done).length;
   const local = view.tab === 'local';
+  // 描き直しても、押したボタンが指の下から動かないようにする
+  const qb = (i, q, d) => h('button', { 'data-q': i.id + d, 'aria-label': `${i.name}を${d > 0 ? '増やす' : '減らす'}`, disabled: d < 0 ? q <= 1 : q >= 99, onclick: e => {
+    const y = e.currentTarget.getBoundingClientRect().top; S.patch(i.id, withQty(i, t, q + d)); render();
+    const b = document.querySelector(`[data-q="${i.id + d}"]`); if (b) { scrollBy(0, b.getBoundingClientRect().top - y); b.focus({ preventScroll: true }); }
+  } }, d > 0 ? '＋' : '−');
   const row = (i, list, n) => {
     const q = itemQty(i, t); let el;
     el = h('div', { class: 'item' + (i.done ? ' done' : ''), 'data-sort': '', 'data-n': i.name },
       h('button', { class: 'chk', role: 'checkbox', 'aria-checked': String(!!i.done), 'aria-label': i.name, 'data-chk': i.id, onclick: () => { S.patch(i.id, { done: i.done ? 0 : 1 }); render(); document.querySelector(`[data-chk="${i.id}"]`)?.focus({ preventScroll: true }); } }, h('span', null, '✓')),
-      h('button', { class: 'nm', onclick: () => itemSheet(i, t) }, h('span', null, i.name), view.sort ? '' : q > 1 ? h('b', { 'aria-label': q + '個' }, q) : h('i', { 'aria-hidden': 'true' }, '＋')),
-      view.sort ? grip(() => el, list, n) : '');
+      h('button', { class: 'nm', onclick: () => itemSheet(i, t) }, h('span', null, i.name)), view.sort ? grip(() => el, list, n) : h('div', { class: 'qty', role: 'group', 'aria-label': i.name + 'の数' }, qb(i, q, -1), h('output', null, q), qb(i, q, 1)));
     return el;
   };
   const show = a => (view.left && !view.sort ? a.filter(i => !i.done) : a);
@@ -563,7 +567,7 @@ function vMasterCat(id, list) {
   bar(isL ? '現地で買うもの' : `${c.icon} ${c.name}`, 'master', syncBtn(), isL ? '' : h('button', { class: 'syncb ok', onclick: () => catSheet(c) }, '編集'));
   const row = (i, n) => { const el = h('div', { class: 'item' + (i.off ? ' off' : ''), 'data-sort': '' },
     h('button', { class: 'chk', role: 'checkbox', 'aria-checked': String(!i.off), 'aria-label': i.name + 'を有効にする', 'data-chk': i.id, onclick: () => { S.patch(i.id, { off: i.off ? 0 : 1 }); render(); document.querySelector(`[data-chk="${i.id}"]`)?.focus({ preventScroll: true }); } }, h('span', null, '✓')),
-    h('button', { class: 'nm', onclick: () => itemSheet(i) }, h('span', null, i.name), h('small', null, ruleText(i.rule))),
+    h('button', { class: 'nm', onclick: () => itemSheet(i) }, h('span', null, i.name), h('small', null, ruleText(i.rule) || '1個')),
     h('button', { class: 'delb', 'aria-label': `${i.name}を消す`, onclick: () => { const un = S.remove([i.id]); render(); toast(`「${i.name}」を消しました`, un); } }, '✕'), grip(() => el, list, n)); return el; };
   const inp = h('input', { type: 'text', placeholder: '持ち物の追加…', 'aria-label': '持ち物の追加', enterkeyhint: 'done', 'data-add': id });
   return [h('section', { class: 'sect' }, h('div', null, list.map(row)), h('form', { class: 'add', onsubmit: e => {
@@ -606,6 +610,7 @@ function vSettings() {
   const back = Y.receive();
   try { await S.openStore(); } catch { $('#app').textContent = 'この端末に保存できないため開けません。プライベートブラウズを切って開き直してください。'; return; }
   S.hooks({ error: () => toast('保存できませんでした。端末の空き容量を確かめてください'), change: () => { Y.markDirty(); later(); } });
+  SEED_BAGS.forEach((b, i) => { const r = S.get('bag-seed-' + i); if (r?.name === OLD_BAG_NAMES[i]) S.patch(r.id, { name: b.name }); });
   addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); view.sort = false; view.q = null; if (!location.hash.startsWith('#trip')) view.tab = 'home'; render(); });
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('online', () => { wx = {}; doSync(); if (!busyTyping()) render(); }); addEventListener('offline', () => { if (!busyTyping()) render(); });

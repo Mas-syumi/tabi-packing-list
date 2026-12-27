@@ -23,7 +23,9 @@ export const SEED_CATS = [
 export const SEED_LOCAL = [['洗剤'], ['薬を飲む用の水']];
 // カバンの登録候補。kind: c=預け入れ k=機内持ち込み h=手回り品 / vol・volMax=L / dims=cm / w・limit=kg
 export const SEED_BAGS = [
-  { name: 'スーツケース 90L', icon: '🧳', kind: 'c', vol: 90, volMax: 99, dims: [70, 40.5, 35], sum: 156, w: 5.7, limit: 23 },
-  { name: 'ビジネスバッグ', icon: '💼', kind: 'k', vol: 0, volMax: 0, dims: [30, 39, 14], w: 0.7, limit: 0 },
-  { name: 'ミニショルダー', icon: '👜', kind: 'h', vol: 0, volMax: 0, dims: [28, 18, 13], w: 0.418, limit: 0 },
+  { name: 'SKYNAVIGATOR SK-0889-70', icon: '🧳', kind: 'c', vol: 90, volMax: 99, dims: [70, 40.5, 35], sum: 156, w: 5.7, limit: 23 },
+  { name: 'SELENT ETHER PRO30', icon: '💼', kind: 'k', vol: 0, volMax: 0, dims: [30, 39, 14], w: 0.7, limit: 0 },
+  { name: 'SELENT ETHER MIGHTY28', icon: '👜', kind: 'h', vol: 0, volMax: 0, dims: [28, 18, 13], w: 0.418, limit: 0 },
 ];
+// 前の版で登録したカバンの名前。商品名に直すときに使う（自分で変えた名前には触らない）
+export const OLD_BAG_NAMES = ['スーツケース 90L', 'ビジネスバッグ', 'ミニショルダー'];

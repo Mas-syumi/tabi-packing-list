@@ -27,3 +27,11 @@ test('貼り付けた文章を読む', () => {
   assert.equal(f('洗剤').local, true); assert.equal(f('綿棒').rule, 3); assert.equal(f('香水').cat, 'トイレ');
 });
 test('東京〜ローマの距離', () => { const d = distanceKm({ lat: 35.68, lon: 139.76 }, { lat: 41.89, lon: 12.48 }); assert.ok(d > 9700 && d < 10000); });
+test('＋−で数を変える', async () => {
+  const { withQty, itemQty } = await import('../logic.js'), t = { start: '2026-12-29', end: '2027-01-04', wash: 4 };
+  assert.deepEqual(withQty({ rule: 1 }, t, 2), { rule: 2, q: 0 });
+  assert.deepEqual(withQty({ rule: 1 }, t, 0), { rule: 1, q: 0 });
+  const s = { rule: { per: 1, plus: 0, max: 0, wash: 1 } };
+  assert.equal(itemQty({ ...s, ...withQty(s, t, 5) }, t), 5);
+  assert.deepEqual(withQty({ ...s, q: 5 }, t, 4), { q: 0 });
+});
