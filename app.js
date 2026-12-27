@@ -206,7 +206,9 @@ function cover(t) {
   return p?.data ? h('img', { class: 'cover', src: p.data, alt: '' }) : h('div', { class: 'cover none', style: `--h:${hue(t.name)}` }, '🧳');
 }
 const progress = t => { const a = S.all('it', i => i.trip === t.id && !i.local); return [a.filter(i => i.done).length, a.length]; };
-const km = t => { const b = settings().home; return b && t.lat != null ? distanceKm(b, t) : null; };
+// 出発地は旅行ごとに変えられる。決めていなければ設定のもの
+const homeOf = t => (t?.home !== undefined ? t.home : settings().home) || null;
+const km = t => { const b = homeOf(t); return b?.lat != null && t.lat != null ? distanceKm(b, t) : null; };
 function when(t) {
   const now = todayIso(), d = diffDays(now, t.start);
   return d > 0 ? `あと${d}日` : now <= t.end ? '旅行中' : '';
@@ -254,12 +256,14 @@ function vForm(trip, id) {
   const src = !trip && id ? S.get(id) : null, base = trip || src;
   if (!draft || draft.key !== location.hash) {
     const start = trip ? trip.start : '', cats = base ? S.all('tc', x => x.trip === base.id).map(x => x.cat) : S.all('cat', c => c.on).map(c => c.id);
-    draft = { key: location.hash, name: base?.name || '', lat: base?.lat, lon: base?.lon, place: base?.place || '', start, end: trip ? trip.end : '', wash: base ? base.wash || 0 : settings().wash || 0, cats: new Set(cats), from: src?.id || '', step: 1, bags: new Set(base ? base.bags || [] : S.all('bag').map(b => b.id)) };
+    draft = { key: location.hash, home: homeOf(trip), name: base?.name || '', lat: base?.lat, lon: base?.lon, place: base?.place || '', start, end: trip ? trip.end : '', wash: base ? base.wash || 0 : settings().wash || 0, cats: new Set(cats), from: src?.id || '', step: 1, bags: new Set(base ? base.bags || [] : S.all('bag').map(b => b.id)) };
   }
   const d = draft;
   bar(d.step === 2 ? 'アクティビティの選択' : trip ? '旅行を直す' : '新しい旅行', d.step === 2 ? () => { d.step = 1; page = ''; render(); } : trip ? 'trip/' + trip.id : '');
   const nights = h('p', { class: 'nights' }), save = h('button', { class: 'btn main', onclick: () => saveTrip(trip) }, trip ? '保存する' : '旅行の作成'), next = h('button', { class: 'btn main', onclick: () => { d.step = 2; page = ''; render(); } }, 'アクティビティの選択');
+  const dw = i => h('div', { class: 'datew' }, i); // iPhoneは日付が空だと何も出ないので、案内を重ねる
   const ok = () => {
+    for (const i of [sD, eD]) i.parentNode?.classList.toggle('no', !i.value);
     const good = d.start && d.end && d.end >= d.start;
     nights.textContent = good ? stay(d) + (diffDays(d.start, d.end) > 365 ? '（日付を確かめてください）' : '') : d.start && d.end ? '帰る日が出発日より前になっています' : '';
     next.disabled = !(good && d.name.trim()); drawList();
@@ -267,6 +271,7 @@ function vForm(trip, id) {
   const sD = h('input', { type: 'date', value: d.start, oninput: e => { d.start = e.target.value; if (d.start && (!d.end || d.end < d.start)) { d.end = d.start; eD.value = d.end; } ok(); } });
   const eD = h('input', { type: 'date', value: d.end, oninput: e => { d.end = e.target.value; ok(); } });
   const place = placeInput(d.name, d.place, p => { Object.assign(d, p); ok(); });
+  const from = placeInput(d.home?.name || '', '', p => { d.home = homeRec(p); }, '出発地', '例：東京', '候補を選ぶと、旅行先までの距離が出ます');
   // 洗濯するもの：この旅行だけの選択。最初の印は初期リスト（コピー元があればその旅行）の設定から
   const cand = (base ? S.all('it', i => i.trip === base.id && !i.local) : S.all('tpl', t => !t.off && !t.local && S.get(t.cat))).filter(i => typeof i.rule === 'object');
   d.ws ||= new Set(cand.filter(i => i.rule.wash).map(i => i.id));
@@ -290,7 +295,7 @@ function vForm(trip, id) {
   const groups = [...new Set([...GROUPS, ...cats.map(c => c.g)])].filter(g => cats.some(c => c.g === g));
   const olds = S.all('trip').sort((a, b) => (a.start < b.start ? 1 : -1));
   if (d.step === 1) { setTimeout(ok); return [h('section', { class: 'plain' },
-    place, h('div', { class: 'two' }, field('出発', sD), field('帰る日', eD)), nights,
+    place, from, h('div', { class: 'two' }, field('出発日', dw(sD)), field('帰る日', dw(eD))), nights,
     h('div', { class: 'field' }, h('span', null, '洗濯'), h('div', { class: 'row' }, seg([[0, 'しない'], [1, 'する']], d.wash ? 1 : 0, v => { d.wash = v ? settings().wash || 4 : 0; drawWash(); }), washN)), washL,
     !trip && olds.length ? field('もとにするリスト', h('select', { onchange: e => { const keep = draft; go(e.target.value ? 'new/' + e.target.value : 'new'); const b = S.get(e.target.value); if (keep.name) draft = { ...keep, ws: null, from: b?.id || '', key: '#' + (b ? 'new/' + b.id : 'new'), wash: b ? b.wash || 0 : keep.wash, cats: new Set(b ? S.all('tc', x => x.trip === b.id).map(x => x.cat) : S.all('cat', c => c.on).map(c => c.id)) }; } }, h('option', { value: '' }, '初期リスト'), olds.map(t => h('option', { value: t.id, selected: src?.id === t.id }, `${t.name}（${t.start.slice(0, 4)}年${md(t.start)}）のコピー`)))) : ''), trip ? photoRow(trip) : '', h('div', { class: 'stick' }, next)]; }
   return [groups.map(g => h('section', { class: 'plain' }, h('h2', null, g), h('div', { class: 'cats' }, cats.filter(c => c.g === g).map(c => chip(c.id, c.icon, c.name, count(c) + '件'))))),
@@ -299,7 +304,8 @@ function vForm(trip, id) {
     trip ? h('p', { class: 'note' }, 'カテゴリを外すと、この旅行のその持ち物も消えます。') : '',
     h('div', { class: 'stick' }, save)];
 }
-function placeInput(name, sub, on, label = '目的地', hint = 'どこに行きますか？') {
+const homeRec = p => (p.name ? { name: p.name, lat: p.lat ?? null, lon: p.lon ?? null } : null);
+function placeInput(name, sub, on, label = '目的地', hint = 'どこに行きますか？', tip = '候補を選ぶと、天気・距離・写真が出ます') {
   const list = h('div', { class: 'sug' }), info = h('small', null, sub), inp = h('input', { type: 'text', value: name, placeholder: hint, autocomplete: 'off', enterkeyhint: 'search' });
   let t, ac;
   inp.oninput = () => {
@@ -309,7 +315,7 @@ function placeInput(name, sub, on, label = '目的地', hint = 'どこに行き�
       ac = new AbortController(); const sig = ac.signal; info.textContent = '探しています…';
       try {
         const r = await N.searchPlaces(q, sig); if (sig.aborted) return;
-        info.textContent = r.length ? '候補を選ぶと、天気・距離・写真が出ます' : '見つかりません。このままでも作れます（天気は出ません）';
+        info.textContent = r.length ? tip : '見つかりません。このままでも使えます';
         list.replaceChildren(...r.map(p => h('button', { type: 'button', onclick: () => {
           const nm = p.name.startsWith(q) && /^(市|町|村|県|都|府|特別市)?$/.test(p.name.slice(q.length)) ? q : p.name;
           inp.value = nm; list.replaceChildren(); info.textContent = `📍 ${p.name}${p.sub ? '（' + p.sub + '）' : ''}`;
@@ -323,7 +329,7 @@ function placeInput(name, sub, on, label = '目的地', hint = 'どこに行き�
 function fromTpl(trip, tc, t) { return { id: `${trip}:${t.id}`, k: 'it', trip, tc, name: t.name, rule: t.rule, local: t.local ? 1 : 0, done: 0, src: t.id, o: t.o, ...(t.v != null ? { v: t.v } : {}), ...(t.g != null ? { g: t.g } : {}) }; }
 async function saveTrip(old) {
   const d = draft, wash = i => (typeof i.rule === 'object' ? { ...i.rule, wash: d.ws.has(i.id) ? 1 : 0 } : i.rule), id = old?.id || S.uid(), src = d.from && S.get(d.from), out = [];
-  out.push({ ...(old || {}), id, k: 'trip', name: d.name.trim(), place: d.place, lat: d.lat ?? null, lon: d.lon ?? null, start: d.start, end: d.end, wash: d.wash, bags: [...d.bags], spare: (old || src)?.spare ?? 30, o: 0 });
+  out.push({ ...(old || {}), id, k: 'trip', name: d.name.trim(), home: d.home || null, place: d.place, lat: d.lat ?? null, lon: d.lon ?? null, start: d.start, end: d.end, wash: d.wash, bags: [...d.bags], spare: (old || src)?.spare ?? 30, o: 0 });
   const base0 = old || src; // 編集・コピーで足したカテゴリは選択欄に出ていないので、初期リストの設定のまま
   if (old) for (const i of S.all('it', i => i.trip === id && !i.local && typeof i.rule === 'object')) if (!!i.rule.wash !== d.ws.has(i.id)) out.push({ ...i, rule: wash(i) });
   const had = old ? S.all('tc', x => x.trip === id) : [], kill = [];
@@ -704,7 +710,7 @@ function vSettings() {
         h('details', null, h('summary', null, '同期の操作'), Y.ready() ? btn('今すぐ同期', () => doSync(true)) : '', btn('この端末の同期をやめる', () => { Y.unlink(); render(); toast('この端末の同期をやめました。データは残っています'); }))];
   return [h('section', { class: 'card pad set' }, h('h3', null, '同期'), link),
   h('section', { class: 'card pad set' }, h('h3', null, '新しい旅行のとき'), h('div', { class: 'field' }, h('span', null, '洗濯'), h('div', { class: 'row' }, seg([[0, 'しない'], [1, 'する']], s.wash ? 1 : 0, v => { setSettings({ wash: v ? 4 : 0 }); dw(); }), washBox)),
-    placeInput(s.home?.name || '', '', p => { if (p.lat != null) setSettings({ home: { name: p.name, lat: p.lat, lon: p.lon } }); else if (!p.name) setSettings({ home: null }); }, '出発地（旅行先までの距離に使います）', '例：東京')),
+    placeInput(s.home?.name || '', '', p => setSettings({ home: homeRec(p) }), '出発地', '例：東京', '候補を選ぶと、旅行先までの距離が出ます')),
   h('section', { class: 'card rows1' }, h('button', { class: 'setrow', onclick: () => go('bags') }, 'カバンの登録・変更', h('span', null, '›'))),
   h('details', { class: 'card pad set' }, h('summary', null, 'バックアップ'), btn('ファイルに保存', () => { const a = h('a', { href: URL.createObjectURL(new Blob([Y.dump()], { type: 'application/json' })), download: `旅のパッキングリスト-${todayIso()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); }), btn('ファイルから取り込む', importFile), h('p', { class: 'note' }, '取り込みは今のデータに合流します。同じ項目は新しいほうが残ります。')),
   h('p', { class: 'note' }, '天気：Open-Meteo（CC BY 4.0）　地名と写真：Wikipedia / Wikimedia Commons'), ver];
