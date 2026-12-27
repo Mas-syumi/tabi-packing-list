@@ -410,7 +410,7 @@ function drawWx(t) {
   el.replaceChildren(h('div', { class: 'days', tabindex: 0, role: 'group', 'aria-label': '現地の天気' }, c.now ? col('現地の天気', N.wIcon(c.now.code), N.wName(c.now.code), h('strong', null, r(c.now.t) + '°C'), `${r(c.now.min)}°C | ${r(c.now.max)}°C`) : '',
     c.days.map(d => col(mdw(d.date), N.wIcon(d.code), N.wName(d.code), d.rain == null || (d.past ? d.rain < 1 : d.rain < 10) ? '' : h('small', null, '雨', h('br'), d.past ? r(d.rain) + 'mm' : d.rain + '%'), `${r(d.min)}°C | ${r(d.max)}°C`, d.past ? ' past' : ''))),
     past || Date.now() - c.at > 432e5 ? h('p', { class: 'note' }, past ? `点線の日は予報がまだないので、${past.past}年の同じ日の実績です。` : '', Date.now() - c.at > 432e5 ? `${stamp}の予報です。` : '') : '');
-  $('#wxn')?.replaceChildren(`天気は${stamp}時点・`, h('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener' }, 'Open-Meteo'));
+  $('#wxn')?.replaceChildren('天気：', h('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener' }, 'Open-Meteo'));
 }
 function vTrip(t) {
   const ids = S.all('tc', x => x.trip === t.id).map(c => c.id), allShut = ids.length > 0 && ids.every(i => view.shut.has(i));
