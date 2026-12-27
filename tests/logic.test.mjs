@@ -128,3 +128,8 @@ test('シャンプー類は初期リストも旅行も現地で買うものへ�
   const it = (id, name, done, local = 0) => ({ id, k: 'it', trip: 't', tc: local ? '' : 't:cat-toilet', name, done, local, o: 1, u: 5 }), r = new Map([{ id: 't', k: 'trip', u: 5 }, it('a', 'シャンプー', 0), it('b', 'ボディソープ', 1), it('c', '洗剤', 0, 1)].map(x => [x.id, x]));
   localRecords(r).forEach(x => r.set(x.id, x)); assert.deepEqual(loc(r), ['洗剤', 'シャンプー']); assert.equal(r.get('a').tc, ''); assert.equal(localRecords(r).length, 0);
 });
+test('自分で足した1件を洗面用具の薬（予備）の下へ移し、預けるカバンに入れる', async () => {
+  const { trunkRecords } = await import('../seeds.js'), T = 'my5aq0zj38swnf', tc = T + ':cat-toilet', X = 'my5d5wdj4pqmlt';
+  const it = (id, name, o, c = tc) => ({ id, k: 'it', trip: T, tc: c, name, o, done: 0, u: 5 }), r = new Map([{ id: T, k: 'trip', bags: ['h', 'c'], u: 5 }, { id: 'h', k: 'bag', kind: 'h' }, { id: 'c', k: 'bag', kind: 'c' }, { id: tc, k: 'tc', trip: T, cat: 'cat-toilet', u: 5 }, it('a', '薬（予備）', 1), it('b', '生理用品（予備）', 2), { ...it(X, '足した物', 9, T + ':cat-carry'), done: 1 }].map(x => [x.id, x]));
+  trunkRecords(r).forEach(x => r.set(x.id, x)); assert.deepEqual([...r.values()].filter(x => x.tc === tc && x.k === 'it').sort((p, q) => p.o - q.o).map(x => x.id), ['a', X, 'b']); assert.equal(r.get(X).bag, 'c'); assert.equal(r.get(X).done, 1); assert.equal(trunkRecords(r).length, 0);
+});

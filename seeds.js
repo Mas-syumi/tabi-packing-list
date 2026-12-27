@@ -236,6 +236,16 @@ export function foldRecords(recs) {
   if (recs.has('seed-fold-1') || !all.some(r => r.k === 'trip')) return [];
   return [{ id: 'seed-fold-1', k: 'mark', u: FOLD_AT }, ...all.filter(r => (r.k === 'it' || r.k === 'tpl') && r.name === '傘').map(r => ({ ...r, name: '折りたたみ傘', u: Math.max(FOLD_AT, r.u + 1) }))];
 }
+// 今の旅で自分で足した1件を、携帯品から洗面用具の「薬（予備）」のすぐ下へ移す。一度だけ
+const TRUNK_AT = 1798351720917, TRUNK_ITEM = 'my5d5wdj4pqmlt';
+export function trunkRecords(recs) {
+  const r = recs.get(TRUNK_ITEM), tc = TUNE_TRIP + ':cat-toilet', to = recs.get(tc);
+  if (recs.has('seed-trunk-1') || !r || !to || to.del) return [];
+  const mark = { id: 'seed-trunk-1', k: 'mark', u: TRUNK_AT }; if (r.del || r.tc === tc) return [mark];
+  const its = [...recs.values()].filter(x => x.k === 'it' && !x.del && x.tc === tc).sort((a, b) => (a.o || 0) - (b.o || 0)), n = its.findIndex(x => x.name === '薬（予備）'), at = n < 0 ? its.length - 1 : n, p = its[at]?.o || 0;
+  const bag = (recs.get(TUNE_TRIP)?.bags || []).map(id => recs.get(id)).find(b => b && !b.del && b.kind === 'c'); // 預けるカバンに入れる
+  return [mark, { ...r, tc, ...(bag ? { bag: bag.id } : {}), o: its[at + 1] ? (p + its[at + 1].o) / 2 : p + 1, u: Math.max(TRUNK_AT, r.u + 1) }];
+}
 // 使わないと決めたカテゴリ（2026-12-27）。DROP_AT より前の記録だけを消すので、「消したカテゴリを戻す」で戻したものはそのまま残る
 const DROP = ['camp', 'cruise', 'second', 'bike', 'ship', 'beach', 'pool', 'winter', 'golf', 'cycle', 'gym', 'hike', 'fes', 'baby'].map(k => 'cat-' + k), DROP_AT = 1798345775444;
 export function dropRecords(recs) {
