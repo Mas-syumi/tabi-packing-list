@@ -144,7 +144,38 @@ function swipe(el, del) {
   return el;
 }
 addEventListener('pointerdown', e => { if (openRow && !openRow.contains(e.target)) openRow.shut(); }, true);
-const drop = (r, ids = [r.id]) => { const un = S.remove(ids); render(); toast(`「${r.name}」を消しました`, un); };
+const drop = (r, ids = [r.id]) => { const un = S.remove(ids); render(); alsoTrip([r], [], `「${r.name}」を消しました`, un); };
+// いちばん近い旅行（旅行中も含む）
+const nearTrip = () => { const now = todayIso(); return S.all('trip', x => x.end >= now).sort((a, b) => (a.start < b.start ? -1 : 1))[0]; };
+// 初期リストで消した・足したとき、いちばん近い旅行にも反映するか聞く。旅行に関係のないものなら聞かない
+function alsoTrip(gone, added, msg, un) {
+  const t = nearTrip(), plain = () => { if (msg) toast(msg, un); }, ids = [], names = [], put = [];
+  if (!t || [...gone, ...added].some(r => r.k !== 'tpl' && r.k !== 'cat')) return plain();
+  const its = S.all('it', i => i.trip === t.id);
+  for (const r of gone) {
+    if (r.k === 'cat') { const c = S.get(`${t.id}:${r.id}`); if (!c) continue; const l = its.filter(i => i.tc === c.id && !i.local); ids.push(c.id, ...l.map(i => i.id)); names.push(`「${c.name}」` + (l.length ? `と中の${l.length}件` : '')); continue; }
+    const same = its.filter(i => i.src === r.id), l = same.length ? same : its.filter(i => i.name === r.name && !!i.local === !!r.local); // 旅行で名前を変えていても見つける
+    ids.push(...l.map(i => i.id)); names.push(...l.map(i => `「${i.name}」`));
+  }
+  for (const c of added.filter(r => r.k === 'cat')) if (!S.get(`${t.id}:${c.id}`)) put.push({ id: `${t.id}:${c.id}`, k: 'tc', trip: t.id, cat: c.id, name: c.name, icon: c.icon, o: c.o });
+  const has = new Set(its.map(i => i.name)), end = {};
+  for (const r of added.filter(r => r.k === 'tpl' && !r.off)) {
+    const tc = r.local ? '' : `${t.id}:${r.cat}`; if (has.has(r.name) || (tc && !S.get(tc) && !put.some(p => p.id === tc))) continue;
+    has.add(r.name); end[tc] ??= nextO(its.filter(i => (r.local ? i.local : i.tc === tc && !i.local))); put.push({ ...fromTpl(t.id, tc, r), o: end[tc]++ });
+  }
+  if (!ids.length && !put.length) return plain();
+  const n = put.filter(r => r.k === 'it'), del = ids.length > 0, what = del ? names.join('') : n.length > 3 || !n.length ? put.filter(r => r.k === 'tc').map(c => `「${c.name}」`).join('') + (n.length ? `${n.length}件` : '') : n.map(i => `「${i.name}」`).join('');
+  let yes = false; render(); // 後ろの画面にも、消した・足した結果を出しておく
+  sheet(`${t.name}にも反映しますか？`, close => [h('p', null, del ? `${t.name}のリストからも、${what}を消しますか？` : `${t.name}のリストにも、${what}を足しますか？`),
+    h('div', { class: 'pair' }, h('button', { class: 'btn', onclick: close }, '初期リストだけ'), h('button', { class: 'btn main', onclick: () => { yes = true; close(); } }, del ? `${t.name}からも消す` : `${t.name}にも足す`))]).addEventListener('close', () => {
+    if (!yes) plain();
+    else {
+      const back = del ? S.remove(ids) : (S.put(...put), () => S.remove(put.map(r => r.id))); render();
+      toast(`初期リストと${t.name}${del ? 'から消しました' : 'に足しました'}`, () => { back(); un(); });
+    }
+    if (!del) document.querySelector('[data-add]')?.focus({ preventScroll: true });
+  });
+}
 const nextO = list => (list.length ? list[list.length - 1].o : 0) + 1;
 
 /* ---------- 画面の切り替え ---------- */
@@ -203,7 +234,7 @@ const isIOS = /iPhone|iPad/.test(navigator.userAgent);
 let badge = null;
 function drawBadge() {
   if (!navigator.setAppBadge) return;
-  const now = todayIso(), t = S.all('trip', x => x.end >= now).sort((a, b) => (a.start < b.start ? -1 : 1))[0], [d, n] = t ? progress(t) : [0, 0];
+  const t = nearTrip(), [d, n] = t ? progress(t) : [0, 0];
   if (badge === n - d) return;
   badge = n - d; navigator.setAppBadge(badge).catch(() => { badge = null; });
 }
@@ -507,7 +538,7 @@ function itemSheet(i, t) {
       const base = now && !now.del ? now : i, out = [{ ...base, ...ch, o: moved ? nextO(S.all(i.k, x => (!t || x.trip === t.id) && !!x.local === !!p.local && (p.local || x[catKey] === p[catKey]))) : base.o }];
       S.put(...out); close();
     };
-    const del = ids => { const un = S.remove(ids); close(); toast(`「${i.name}」を消しました`, un); };
+    const del = ids => { const un = S.remove(ids); close(); alsoTrip([i], [], `「${i.name}」を消しました`, un); };
     return [field('名前', h('input', { type: 'text', value: p.name, oninput: e => { p.name = e.target.value; } })), h('div', { class: 'field' }, h('span', null, 'どこで用意するか'), seg([[0, '日本で用意'], [1, '現地で買う']], p.local, v => { p.local = v; catF.hidden = !!v; })), catF, rule, manual, size,
       h('button', { class: 'btn main wide', onclick: save }, '保存する'), t ? '' : h('button', { class: 'btn danger wide', onclick: () => del([i.id]) }, '初期リストから消す')];
   });
@@ -535,11 +566,11 @@ function catSheet(c, trip) {
         const id = c?.id || S.uid(), up = k => nextO(S.all(k, x => (x.cat || x.id) !== 'cat-todo' && (k === 'cat' || x.trip === trip.id))), o = c?.o ?? up('cat'), out = []; // ToDo はいちばん下のまま
         if (!trip) out.push({ ...(c || {}), ...p, id, k: 'cat', o });
         if (trip) out.push({ id: `${trip.id}:${id}`, k: 'tc', trip: trip.id, cat: id, name: p.name, icon: p.icon, o: Math.max(o, up('tc')) });
-        S.put(...out); close();
+        S.put(...out); close(); if (!c && !trip) alsoTrip([], out, '', () => S.remove([id]));
       } }, '保存する'),
       c && !trip ? h('div', { class: 'pair' }, [[-1, '上へ動かす'], [1, '下へ動かす']].map(([d, x]) => h('button', { class: 'btn', onclick: () => { const l = S.all('cat'), to = l[l.findIndex(y => y.id === c.id) + d]; if (!to) return toast('これ以上は動かせません'); reorder(l, l.findIndex(y => y.id === c.id), l.indexOf(to)); toast('動かしました'); } }, x))) : '',
-      c ? h('button', { class: 'btn danger wide', onclick: () => { const un = S.remove([c.id, ...S.all('tpl', t => t.cat === c.id && !t.local).map(t => t.id)]); close(); toast(`「${c.name}」と中の項目を消しました`, un); } }, 'カテゴリと中の項目を消す') : '',
-      c ? h('p', { class: 'note' }, '作成済みの旅行のリストは変わりません。') : ''];
+      c ? h('button', { class: 'btn danger wide', onclick: () => { const un = S.remove([c.id, ...S.all('tpl', t => t.cat === c.id && !t.local).map(t => t.id)]); close(); alsoTrip([c], [], `「${c.name}」と中の項目を消しました`, un); } }, 'カテゴリと中の項目を消す') : '',
+      c ? h('p', { class: 'note' }, '名前や絵文字を変えても、作成済みの旅行は変わりません。') : ''];
   });
 }
 
@@ -585,7 +616,7 @@ function pasteSheet(t) {
       };
       const last = Math.max(0, ...exist().map(i => i.o || 0));
       got.filter(g => g.on).forEach((g, n) => out.push({ id: S.uid() + n, k: kind, ...(t ? { trip: t.id, done: 0 } : {}), [key]: g.local ? '' : catId(g.cat), name: g.name, rule: g.rule, local: g.local ? 1 : 0, o: last + 1 + n }));
-      const n = got.filter(g => g.on).length; S.put(...out); close(); toast(`${n}件を足しました`, () => S.remove(out.map(r => r.id)));
+      const n = got.filter(g => g.on).length; S.put(...out); close(); const msg = `${n}件を足しました`, un = () => S.remove(out.map(r => r.id)); if (t) toast(msg, un); else alsoTrip([], out, msg, un);
     };
     const about = t ? `${t.name}、${t.start}〜${t.end}（${stay(t)}${t.wash ? `、洗濯して${t.wash}日分で回す` : ''}）` : '';
     return [h('p', null, 'Claudeとの会話で決まったものを、ここに貼り付けて足せます。'),
@@ -701,7 +732,8 @@ function vMaster(id) {
 }
 function backSheet(list) {
   sheet('消したカテゴリを戻す', close => [h('p', null, '選ぶと、最初の持ち物といっしょに戻ります。'), h('div', { class: 'chips' }, list.map(c => h('button', { class: 'btn', onclick: () => {
-    S.put(...[...defaults().values()].filter(r => r.id === c.id || (r.k === 'tpl' && r.cat === c.id && !S.get(r.id)))); close(); toast(`「${c.name}」を戻しました`);
+    const out = [...defaults().values()].filter(r => r.id === c.id || (r.k === 'tpl' && r.cat === c.id && !S.get(r.id)));
+    S.put(...out); close(); alsoTrip([], out, `「${c.name}」を戻しました`, () => S.remove(out.map(r => r.id)));
   } }, `${c.icon} ${c.name}`)))]);
 }
 function vMasterCat(id, list) {
@@ -714,9 +746,10 @@ function vMasterCat(id, list) {
   const inp = h('input', { type: 'text', placeholder: '持ち物の追加…', 'aria-label': '持ち物の追加', enterkeyhint: 'done', 'data-add': id });
   return [h('section', { class: 'sect' }, h('div', { class: 'rows' }, list.map(row)), h('form', { class: 'add', onsubmit: e => {
     e.preventDefault(); const got = parseItems(inp.value); if (!got.length) return; inp.value = ''; let o = nextO(list);
-    S.put(...got.map(g => ({ id: S.uid(), k: 'tpl', cat: isL ? '' : id, name: g.name, rule: g.rule, local: isL ? 1 : 0, o: o++ }))); render(); document.querySelector('[data-add]')?.focus({ preventScroll: true });
+    const out = got.map(g => ({ id: S.uid(), k: 'tpl', cat: isL ? '' : id, name: g.name, rule: g.rule, local: isL ? 1 : 0, o: o++ }));
+    S.put(...out); render(); document.querySelector('[data-add]')?.focus({ preventScroll: true }); alsoTrip([], out, '', () => S.remove(out.map(r => r.id)));
   } }, inp, h('button', { class: 'btn', type: 'submit' }, '足す'))),
-    h('p', { class: 'note' }, '左にスワイプすると消せます。丸をタップすると、有効・無効が切り替わります。無効のものは候補として残り、旅行には入りません。名前をタップすると、直したり消したりできます。作成済みの旅行は変わりません。')];
+    h('p', { class: 'note' }, '左にスワイプすると消せます。丸をタップすると、有効・無効が切り替わります。無効のものは候補として残り、旅行には入りません。名前をタップすると、直したり消したりできます。消す・足すときは、直近の旅行にも反映するか聞きます。')];
 }
 
 /* ---------- 設定・同期 ---------- */
