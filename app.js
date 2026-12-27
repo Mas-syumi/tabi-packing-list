@@ -144,29 +144,29 @@ function swipe(el, del) {
   return el;
 }
 addEventListener('pointerdown', e => { if (openRow && !openRow.contains(e.target)) openRow.shut(); }, true);
-const drop = (r, ids = [r.id]) => { const un = S.remove(ids); render(); alsoTrip([r], [], `「${r.name}」を消しました`, un); };
+const drop = (r, kids = []) => { const un = S.remove([r.id, ...kids.map(x => x.id)]); render(); alsoTrip([r], [], `「${r.name}」を消しました`, un, kids); };
 // いちばん近い旅行（旅行中も含む）
 const nearTrip = () => { const now = todayIso(); return S.all('trip', x => x.end >= now).sort((a, b) => (a.start < b.start ? -1 : 1))[0]; };
 // 初期リストで消した・足したとき、いちばん近い旅行にも反映するか聞く。旅行に関係のないものなら聞かない
-function alsoTrip(gone, added, msg, un) {
-  const t = nearTrip(), plain = () => { if (msg) toast(msg, un); }, ids = [], names = [], put = [];
+function alsoTrip(gone, added, msg, un, kids = []) { // kids: カテゴリといっしょに消した、初期リストの項目
+  const t = nearTrip(), plain = () => { if (msg) toast(msg, un); }, ids = [], names = [], put = [], only = [];
   if (!t || [...gone, ...added].some(r => r.k !== 'tpl' && r.k !== 'cat')) return plain();
   const its = S.all('it', i => i.trip === t.id);
   for (const r of gone) {
-    if (r.k === 'cat') { const c = S.get(`${t.id}:${r.id}`); if (!c) continue; const l = its.filter(i => i.tc === c.id && !i.local); ids.push(c.id, ...l.map(i => i.id)); names.push(`「${c.name}」` + (l.length ? `と中の${l.length}件` : '')); continue; }
-    const same = its.filter(i => i.src === r.id), l = same.length ? same : its.filter(i => i.name === r.name && !!i.local === !!r.local); // 旅行で名前を変えていても見つける
+    if (r.k === 'cat') { const c = S.get(`${t.id}:${r.id}`); if (!c) continue; const l = its.filter(i => i.tc === c.id && !i.local); ids.push(c.id, ...l.map(i => i.id)); only.push(...l.filter(i => !kids.some(x => x.id === i.src || x.name === i.name)).map(i => `「${i.name}」`)); names.push(`「${c.name}」` + (l.length ? `と中の${l.length}件` : '')); continue; }
+    const same = its.filter(i => i.src === r.id), l = same.length ? same : its.filter(i => i.name === r.name && (r.local ? i.local : !i.local && i.tc === `${t.id}:${r.cat}`)); // 旅行で名前を変えていても見つける。手で足した同じ名前のものは、同じカテゴリのときだけ
     ids.push(...l.map(i => i.id)); names.push(...l.map(i => `「${i.name}」`));
   }
   for (const c of added.filter(r => r.k === 'cat')) if (!S.get(`${t.id}:${c.id}`)) put.push({ id: `${t.id}:${c.id}`, k: 'tc', trip: t.id, cat: c.id, name: c.name, icon: c.icon, o: c.o });
-  const has = new Set(its.map(i => i.name)), end = {};
+  const has = new Set(its.map(i => i.name)), srcs = new Set(its.map(i => i.src)), end = {};
   for (const r of added.filter(r => r.k === 'tpl' && !r.off)) {
-    const tc = r.local ? '' : `${t.id}:${r.cat}`; if (has.has(r.name) || (tc && !S.get(tc) && !put.some(p => p.id === tc))) continue;
+    const tc = r.local ? '' : `${t.id}:${r.cat}`; if (has.has(r.name) || srcs.has(r.id) || (tc && !S.get(tc) && !put.some(p => p.id === tc))) continue;
     has.add(r.name); end[tc] ??= nextO(its.filter(i => (r.local ? i.local : i.tc === tc && !i.local))); put.push({ ...fromTpl(t.id, tc, r), o: end[tc]++ });
   }
   if (!ids.length && !put.length) return plain();
   const n = put.filter(r => r.k === 'it'), del = ids.length > 0, what = del ? names.join('') : n.length > 3 || !n.length ? put.filter(r => r.k === 'tc').map(c => `「${c.name}」`).join('') + (n.length ? `${n.length}件` : '') : n.map(i => `「${i.name}」`).join('');
   let yes = false; render(); // 後ろの画面にも、消した・足した結果を出しておく
-  sheet(`${t.name}にも反映しますか？`, close => [h('p', null, del ? `${t.name}のリストからも、${what}を消しますか？` : `${t.name}のリストにも、${what}を足しますか？`),
+  sheet(`${t.name}にも反映しますか？`, close => [h('p', null, del ? `${t.name}のリストからも、${what}を消しますか？` : `${t.name}のリストにも、${what}を足しますか？`), only.length ? h('p', null, `この旅行だけに足した${only.length > 3 ? only.length + '件' : only.join('')}も消えます。`) : '',
     h('div', { class: 'pair' }, h('button', { class: 'btn', onclick: close }, '初期リストだけ'), h('button', { class: 'btn main', onclick: () => { yes = true; close(); } }, del ? `${t.name}からも消す` : `${t.name}にも足す`))]).addEventListener('close', () => {
     if (!yes) plain();
     else {
@@ -388,7 +388,8 @@ function placeInput(name, sub, on, label = '目的地', hint = 'どこに行き�
   };
   return h('div', { class: 'field' }, h('span', null, label), inp, info, list);
 }
-function fromTpl(trip, tc, t) { return { id: `${trip}:${t.id}`, k: 'it', trip, tc, name: t.name, rule: t.rule, local: t.local ? 1 : 0, done: 0, src: t.id, o: t.o, ...(t.v != null ? { v: t.v } : {}), ...(t.g != null ? { g: t.g } : {}) }; }
+// 旅行で名前を変えたものが同じidで残っていたら、上書きしないよう別のidにする
+function fromTpl(trip, tc, t) { const id = `${trip}:${t.id}`; return { id: S.get(id) ? S.uid() : id, k: 'it', trip, tc, name: t.name, rule: t.rule, local: t.local ? 1 : 0, done: 0, src: t.id, o: t.o, ...(t.v != null ? { v: t.v } : {}), ...(t.g != null ? { g: t.g } : {}) }; }
 async function saveTrip(old) {
   const d = draft, wash = i => (typeof i.rule === 'object' ? { ...i.rule, wash: d.ws.has(i.id) ? 1 : 0 } : i.rule), id = old?.id || S.uid(), src = d.from && S.get(d.from), out = [];
   out.push({ ...(old || {}), id, k: 'trip', name: d.name.trim(), home: d.home || null, place: d.place, lat: d.lat ?? null, lon: d.lon ?? null, start: d.start, end: d.end, wash: d.wash, bags: [...d.bags], spare: (old || src)?.spare ?? 30, o: 0 });
@@ -569,7 +570,7 @@ function catSheet(c, trip) {
         S.put(...out); close(); if (!c && !trip) alsoTrip([], out, '', () => S.remove([id]));
       } }, '保存する'),
       c && !trip ? h('div', { class: 'pair' }, [[-1, '上へ動かす'], [1, '下へ動かす']].map(([d, x]) => h('button', { class: 'btn', onclick: () => { const l = S.all('cat'), to = l[l.findIndex(y => y.id === c.id) + d]; if (!to) return toast('これ以上は動かせません'); reorder(l, l.findIndex(y => y.id === c.id), l.indexOf(to)); toast('動かしました'); } }, x))) : '',
-      c ? h('button', { class: 'btn danger wide', onclick: () => { const un = S.remove([c.id, ...S.all('tpl', t => t.cat === c.id && !t.local).map(t => t.id)]); close(); alsoTrip([c], [], `「${c.name}」と中の項目を消しました`, un); } }, 'カテゴリと中の項目を消す') : '',
+      c ? h('button', { class: 'btn danger wide', onclick: () => { const kids = S.all('tpl', t => t.cat === c.id && !t.local), un = S.remove([c.id, ...kids.map(t => t.id)]); close(); alsoTrip([c], [], `「${c.name}」と中の項目を消しました`, un, kids); } }, 'カテゴリと中の項目を消す') : '',
       c ? h('p', { class: 'note' }, '名前や絵文字を変えても、作成済みの旅行は変わりません。') : ''];
   });
 }
@@ -720,7 +721,7 @@ function vMaster(id) {
   const tpls = x => S.all('tpl', t => (x === 'local' ? t.local : t.cat === x && !t.local)), cats = S.all('cat');
   if (id === 'local' || S.get(id)) return vMasterCat(id, tpls(id));
   bar('初期リストの編集', '', syncBtn(), h('button', { class: 'ic', 'aria-label': 'カテゴリを足す', onclick: () => catSheet(null) }, '＋'));
-  const line = (x, icon, name, sub, l, n) => { const a = tpls(x), on = a.filter(t => !t.off).length; const el = h('div', { class: 'mrow', 'data-sort': '' }, h('button', { class: 'nm', onclick: () => go('master/' + x) }, h('i', null, icon), h('span', null, h('b', null, name), h('small', null, `${on}件${a.length > on ? `（ほかに候補${a.length - on}件）` : ''}${sub}`))), x === 'local' ? '' : h('button', { class: 'ic', 'aria-label': `${name}のメニュー`, onclick: () => catSheet(S.get(x)) }, '•••'), h('span', { class: 'arr', 'aria-hidden': 'true' }, '›'), l ? grip(() => el, l, n, cats) : ''); return x === 'local' ? el : swipe(hold(el, l, n, cats), () => drop(S.get(x), [x, ...a.map(t => t.id)])); };
+  const line = (x, icon, name, sub, l, n) => { const a = tpls(x), on = a.filter(t => !t.off).length; const el = h('div', { class: 'mrow', 'data-sort': '' }, h('button', { class: 'nm', onclick: () => go('master/' + x) }, h('i', null, icon), h('span', null, h('b', null, name), h('small', null, `${on}件${a.length > on ? `（ほかに候補${a.length - on}件）` : ''}${sub}`))), x === 'local' ? '' : h('button', { class: 'ic', 'aria-label': `${name}のメニュー`, onclick: () => catSheet(S.get(x)) }, '•••'), h('span', { class: 'arr', 'aria-hidden': 'true' }, '›'), l ? grip(() => el, l, n, cats) : ''); return x === 'local' ? el : swipe(hold(el, l, n, cats), () => drop(S.get(x), a)); };
   const off = S.all('tpl', x => x.off && !x.local && S.get(x.cat));
   const gone = () => [...defaults().values()].filter(r => r.k === 'cat' && !S.get(r.id));
   return [
