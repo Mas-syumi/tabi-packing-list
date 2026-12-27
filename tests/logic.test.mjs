@@ -52,3 +52,12 @@ test('使わないカテゴリは中の項目ごと消え、戻したものは�
   D().forEach(r => { if (r.id === 'cat-baby' || r.cat === 'cat-baby') m.set(r.id, { ...r, u: Date.now() + 1e6 }); });
   assert.equal(run().length, 0); assert.equal(n(), 16);
 });
+test('中身の見直しは一度だけで、後から直したものには触らない', async () => {
+  const { defaults: D, tuneRecords } = await import('../seeds.js'), { estimate } = await import('../pack.js'), m = D();
+  assert.equal(tuneRecords(m).length, 0);
+  const on = c => [...m.values()].filter(r => r.k === 'tpl' && r.cat === c && !r.off && !r.del).map(r => r.name);
+  assert.equal(on('cat-plane').length, 6); assert.ok(!on('cat-wear').includes('ドレス')); assert.ok(on('cat-abroad').includes('変換プラグ'));
+  assert.deepEqual([...m.values()].filter(r => r.k === 'tpl' && !r.del && r.cat !== 'cat-todo' && !estimate(r).known).map(r => r.name), []);
+  m.delete('seed-tune-1'); const x = [...m.values()].find(r => r.name === '三脚' && r.cat === 'cat-photo'); m.set(x.id, { ...x, off: 0, u: Date.now() + 1e9 });
+  assert.ok(!tuneRecords(m).some(r => r.id === x.id));
+});

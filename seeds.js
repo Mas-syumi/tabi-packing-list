@@ -96,6 +96,7 @@ export function defaults() {
   });
   SEED_LOCAL.forEach((x, i) => add({ id: `tpl-local-${i}`, k: 'tpl', cat: '', local: 1, name: x[0], rule: 1, off: 0, o: i + 1 }));
   packrRecords(m).forEach(r => m.set(r.id, r));
+  tuneRecords(m).forEach(r => m.set(r.id, { ...r, u: 1 }));
   return m;
 }
 // 使わないと決めたカテゴリ（2026-12-27）。DROP_AT より前の記録だけを消すので、「消したカテゴリを戻す」で戻したものはそのまま残る
@@ -103,4 +104,46 @@ const DROP = ['camp', 'cruise', 'second', 'bike', 'ship', 'beach', 'pool', 'wint
 export function dropRecords(recs) {
   const cats = new Set(DROP.filter(id => { const c = recs.get(id); return c && !c.del && c.u < DROP_AT; }));
   return [...recs.values()].filter(r => !r.del && (cats.has(r.id) || (r.k === 'tpl' && !r.local && cats.has(r.cat)))).map(r => ({ id: r.id, k: r.k, del: 1, u: Math.max(DROP_AT, r.u + 1) }));
+}
+// 中身の見直し（2026-12-27）。off = 候補に下げる / del = 消す / on = 候補から上げる・なければ足す
+const TUNE_AT = 1798346098288, TUNE_TRIP = 'my5aq0zj38swnf', L = s => s.split('、').filter(Boolean);
+const TUNE = {
+  must: { off: 'カメラ、本、ハンドバッグ、ジュエリー', on: '充電ケーブル、ティッシュ・ウェットティッシュ、エコバッグ' },
+  hotel: { off: '水着、水着用カバーアップ', on: 'スリッパ、部屋着' },
+  plane: { on: '搭乗券、ネックピロー、アイマスク、耳せん、着圧ソックス、機内用の上着' },
+  abroad: { off: '予防接種証明書、ビザ、旅行ガイド', on: 'クレジットカード、クレジットカード（予備）、海外旅行保険の証書、パスポートのコピー、eSIM・海外用の通信、ユーロ', name: { '電気コンセント': '変換プラグ' } },
+  wear: { off: 'カジュアルなシャツ、スカート、ドレス', on: 'あたたかい肌着、手袋、ニット帽' },
+  toilet: { del: '除光液、脱毛製品、ネイルポリッシュ', on: '日焼け止め、リップクリーム、液体用の透明袋、洗濯ネット、小さい物干し' },
+  photo: { off: 'カメラのコンセント、三脚、各種レンズ' },
+  todo: { off: 'スノーギアのレンタル、サーモスタットの温度を下げる', on: 'オンラインチェックイン、冷蔵庫の整理' },
+};
+const tuneRule = n => (n === 'あたたかい肌着' ? D(1, 1) : 1);
+// 一度だけ。消したカテゴリや、この見直しより後に直したものには触らない
+export function tuneRecords(recs) {
+  if (recs.has('seed-tune-1')) return [];
+  const out = [{ id: 'seed-tune-1', k: 'mark', u: TUNE_AT }], m = new Map(recs), all = f => [...m.values()].filter(r => !r.del && f(r)).sort((a, b) => (a.o || 0) - (b.o || 0));
+  const set = r => { const old = m.get(r.id); if (old && old.u >= TUNE_AT) return; const n = { ...r, u: TUNE_AT }; m.set(r.id, n); out.push(n); }, kill = r => set({ id: r.id, k: r.k, del: 1 });
+  for (const [key, t] of Object.entries(TUNE)) {
+    const cat = 'cat-' + key; if (!m.has(cat) || m.get(cat).del) continue;
+    const list = all(r => r.k === 'tpl' && r.cat === cat && !r.local), by = n => list.find(r => r.name === n); let o = Math.max(0, ...list.filter(r => !r.off).map(r => r.o || 0));
+    L(t.off || '').forEach(n => by(n) && set({ ...by(n), off: 1 }));
+    L(t.del || '').forEach(n => by(n) && kill(by(n)));
+    for (const [x, y] of Object.entries(t.name || {})) if (by(x) && !by(y)) set({ ...by(x), name: y });
+    L(t.on || '').forEach((n, i) => { const r = by(n); if (r) { if (r.off) set({ ...r, off: 0, o: ++o }); } else set({ id: `tpl-${key}-t${i}`, k: 'tpl', cat, name: n, rule: tuneRule(n), off: 0, o: ++o }); });
+  }
+  const trip = m.get(TUNE_TRIP); if (!trip || trip.del) return out;
+  // 今の旅にも同じ見直しをする。チェックずみのものは消さない
+  const T = TUNE_TRIP, names = () => new Set(all(r => r.k === 'it' && r.trip === T && !r.local).map(r => r.name));
+  for (const key of ['must', 'wear', 'toilet', 'abroad', 'plane', 'hotel']) {
+    const cat = 'cat-' + key, tc = `${T}:${cat}`, c = m.get(cat), t = TUNE[key]; if (m.get(tc)?.del) continue;
+    if (!m.has(tc)) { if (!c || c.del) continue; set({ id: tc, k: 'tc', trip: T, cat, name: c.name, icon: c.icon, o: c.o }); }
+    const mine = all(r => r.k === 'it' && r.tc === tc && !r.local);
+    mine.filter(r => !r.done && L([t.off, t.del].filter(Boolean).join('、')).includes(r.name)).forEach(kill);
+    mine.filter(r => t.name?.[r.name]).forEach(r => set({ ...r, name: t.name[r.name] }));
+    let o = Math.max(0, ...mine.map(r => r.o || 0)); const have = names();
+    const want = mine.length ? L(t.on || '').map(n => all(r => r.k === 'tpl' && r.cat === cat && r.name === n)[0]).filter(Boolean) : all(r => r.k === 'tpl' && r.cat === cat && !r.local && !r.off);
+    if (key === 'abroad') want.push(...all(r => r.k === 'tpl' && r.cat === cat && r.name === '年越しそば'));
+    for (const r of want) if (!have.has(r.name)) have.add(r.name), set({ id: `${T}:${r.id}`, k: 'it', trip: T, tc, name: r.name, rule: r.rule, local: 0, done: 0, src: r.id, o: ++o });
+  }
+  return out;
 }

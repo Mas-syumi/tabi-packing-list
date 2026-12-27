@@ -1,7 +1,7 @@
 import * as S from './store.js';
 import * as Y from './sync.js';
 import * as N from './net.js';
-import { SEED_BAGS, OLD_BAG_NAMES, packrRecords, dropRecords, defaults } from './seeds.js';
+import { SEED_BAGS, OLD_BAG_NAMES, packrRecords, dropRecords, tuneRecords, defaults } from './seeds.js';
 import * as K from './pack.js';
 import { tripDays, diffDays, todayIso, addDays, calcQty, itemQty, withQty, ruleText, distanceKm, parseItems } from './logic.js';
 
@@ -52,7 +52,7 @@ function stepper(val, min, on, label) {
   return h('span', { class: 'step', role: 'group', 'aria-label': label }, h('button', { type: 'button', 'aria-label': label + 'を減らす', onclick: () => set(-1) }, '−'), o, h('button', { type: 'button', 'aria-label': label + 'を増やす', onclick: () => set(1) }, '＋'));
 }
 
-/* 並べ替え：行を長押しするか、⠿ をつまんで運ぶ。キーボードは ⠿ で↑↓ */
+/* 並べ替え：3本線をつまむか、行を長押し（マウスならそのまま上下にドラッグ）して運ぶ。キーボードは3本線で↑↓ */
 let dragging = false;
 function reorder(list, from, to) {
   if (from === to) return;
@@ -61,10 +61,11 @@ function reorder(list, from, to) {
   if (o > p && o < n) S.patch(m.id, { o }); else S.put(...a.map((r, i) => ({ ...r, o: i + 1 })));
 }
 // 見えている行 i を指に合わせて動かし、離したら drop(行き先) を呼ぶ
-function carry(el, i, y, drop) {
+function carry(el, i, y, drop, snap) {
+  const box0 = el.parentNode; if (snap) box0.classList.add('packing');
   const rows = [...el.parentNode.children].filter(x => x.dataset.sort != null), me = rows[i], y0 = scrollY;
   const box = rows.map(r => { const b = r.getBoundingClientRect(); return { top: b.top + y0, h: b.height }; });
-  const start = y + y0, low = innerHeight - ($('.dock') ? 130 : 70); let cy = y, to = i;
+  const start = snap ? box[i].top + box[i].h / 2 : y + y0, low = innerHeight - ($('.dock') ? 130 : 70); let cy = y, to = i;
   dragging = true; me.classList.add('drag'); el.parentNode.classList.add('sorting');
   const tick = () => {
     if (!dragging) return;
@@ -79,25 +80,29 @@ function carry(el, i, y, drop) {
     dragging = false; removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
     // 離した直後の click で、項目の編集が開かないようにする
     const eat = c => { c.stopPropagation(); c.preventDefault(); }; addEventListener('click', eat, true); setTimeout(() => removeEventListener('click', eat, true), 60);
-    if (v.type === 'pointerup') drop(to); render();
+    box0.classList.remove('packing', 'sorting'); me.classList.remove('drag'); rows.forEach(r => { r.style.transform = ''; });
+    if (v.type === 'pointerup') drop(to); render(); snap?.();
   };
   addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end); tick();
 }
-function grip(row, list, i) {
-  const move = to => { if (to >= 0 && to < list.length) { reorder(list, i, to); render(); document.querySelector(`[data-grip="${list[i].id}"]`)?.focus(); } };
-  return h('button', { class: 'grip', 'data-grip': list[i].id, 'aria-label': `${list[i].name}を並べ替え（上下キーでも動く）`,
-    onkeydown: e => { if (e.key === 'ArrowUp') { e.preventDefault(); move(i - 1); } if (e.key === 'ArrowDown') { e.preventDefault(); move(i + 1); } },
-    onpointerdown: e => { if (e.button || dragging) return; e.preventDefault(); carry(row(), i, e.clientY, to => reorder(list, i, to)); } }, '⠿');
+const icGrip = () => { const s = document.createElement('span'); s.className = 'fold'; s.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg>'; return s; };
+// shown = 今見えている並び、full = かくれている項目も含む並び。snap があればカテゴリごと運ぶ
+const moveIn = (shown, full, i) => to => reorder(full, full.indexOf(shown[i]), full.indexOf(shown[to]));
+function grip(row, shown, i, full = shown, snap) {
+  const key = to => { if (to >= 0 && to < shown.length) { moveIn(shown, full, i)(to); render(); document.querySelector(`[data-grip="${shown[i].id}"]`)?.focus(); } };
+  return h('button', { class: 'grip', 'data-grip': shown[i].id, title: 'つまんで上下に動かす', 'aria-label': `${shown[i].name}を並べ替え（上下キーでも動く）`,
+    onkeydown: e => { if (e.key === 'ArrowUp') { e.preventDefault(); key(i - 1); } if (e.key === 'ArrowDown') { e.preventDefault(); key(i + 1); } },
+    onpointerdown: e => { if (e.button || !e.isPrimary || dragging) return; e.preventDefault(); carry(row(), i, e.clientY, moveIn(shown, full, i), snap); } }, icGrip());
 }
-// 長押しで運べる行にする。shown = 今見えている並び、full = かくれている項目も含む並び
-function hold(el, shown, i, full = shown) {
+// 行のどこでも運べるようにする。指は長押し、マウスは上下に動かしたらすぐ
+function hold(el, shown, i, full = shown, row = () => el, snap) {
   let timer, x, y;
   const off = () => { clearTimeout(timer); removeEventListener('pointermove', mv); removeEventListener('pointerup', off); removeEventListener('pointercancel', off); };
-  const mv = e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 8) off(); };
+  const go = () => { off(); if (el.isConnected && !dragging) carry(row(), i, y, moveIn(shown, full, i), snap); };
+  const mv = e => { const ax = Math.abs(e.clientX - x), ay = Math.abs(e.clientY - y); if (Math.hypot(ax, ay) > 8) e.pointerType === 'mouse' && ay > ax ? go() : off(); };
   el.addEventListener('pointerdown', e => {
-    if (e.button || !e.isPrimary || dragging || view.q || e.target.closest('.qty,.grip,.delb')) return;
-    x = e.clientX; y = e.clientY; off();
-    timer = setTimeout(() => { off(); if (el.isConnected) carry(el, i, y, to => reorder(full, full.indexOf(shown[i]), full.indexOf(shown[to]))); }, 350);
+    if (e.button || !e.isPrimary || dragging || view.q || e.target.closest('.qty,.grip,.delb,.swd')) return;
+    x = e.clientX; y = e.clientY; off(); timer = setTimeout(go, 350);
     addEventListener('pointermove', mv); addEventListener('pointerup', off); addEventListener('pointercancel', off);
   });
   el.addEventListener('touchmove', e => { if (dragging && e.cancelable) e.preventDefault(); }, { passive: false });
@@ -143,7 +148,7 @@ const drop = (r, ids = [r.id]) => { const un = S.remove(ids); render(); toast(`�
 const nextO = list => (list.length ? list[list.length - 1].o : 0) + 1;
 
 /* ---------- 画面の切り替え ---------- */
-let page = '', view = { tab: 'home', left: false, sort: false, q: null, shut: new Set() }, draft = null, wx = {};
+let page = '', view = { tab: 'home', left: false, q: null, shut: new Set() }, draft = null, wx = {};
 const go = p => { location.hash = p; };
 let big = '';
 function bar(title, back, ...right) {
@@ -158,6 +163,7 @@ function syncBtn() {
   return h('button', { class: 'syncb' + (st === '同期済み' ? ' ok' : ''), onclick: () => (Y.ready() ? doSync(true) : navigator.onLine ? Y.login() : toast('つながったら同期できます。変更は端末に残っています')) }, st);
 }
 function render() {
+  if (dragging) return; // 運んでいる途中は描き直さない（離したときに描き直す）
   if (swiping) { lateDraw = true; return; }
   if (document.querySelector('dialog[open]')) return;
   const [p, id] = location.hash.slice(1).split('/').filter(Boolean), key = location.hash, y = scrollY;
@@ -216,7 +222,7 @@ function tripMenu(t) {
   sheet(t.name, c => {
     const b = (x, f, k = '') => h('button', { class: 'btn wide ' + k, onclick: () => { c(); f(); } }, x);
     return [h('p', { class: 'note' }, [`${mdw(t.start)}〜${mdw(t.end)}`, stay(t), t.wash ? `洗濯して${t.wash}日分` : ''].filter(Boolean).join('・')),
-      here ? [b(view.left ? '全部の持ち物を表示する' : '残りだけ表示する', () => { view.left = !view.left; render(); }), b(view.sort ? '並べ替えを終わる' : '並べ替える', () => { view.sort = !view.sort; render(); }), b('まとめて足す', () => pasteSheet(t))] : '',
+      here ? [b(view.left ? '全部の持ち物を表示する' : '残りだけ表示する', () => { view.left = !view.left; render(); }), b('まとめて足す', () => pasteSheet(t))] : '',
       b('カバンを選ぶ・入るか見る', () => go('pack/' + t.id)), b('コピーして新しい旅行を作る', () => { draft = null; go('new/' + t.id); }), b('行き先・日程・アクティビティを直す', () => { draft = null; go('edit/' + t.id); }),
       b('写真を選ぶ', () => pickPhoto(t)), S.get('photo-' + t.id)?.file ? h('a', { class: 'note', href: 'https://commons.wikimedia.org/wiki/File:' + encodeURIComponent(S.get('photo-' + t.id).file), target: '_blank', rel: 'noopener' }, '今の写真の出典（Wikimedia Commons）') : '', b('持ち物のチェックを全部外す', () => {
         const a = S.all('it', i => i.trip === t.id && i.done); if (a.length) S.put(...a.map(i => ({ ...i, done: 0 }))); render(); toast('チェックを外しました', () => a.length && S.put(...a));
@@ -365,10 +371,10 @@ function vTrip(t) {
     const q = itemQty(i, t); let el;
     el = h('div', { class: 'item' + (i.done ? ' done' : ''), 'data-sort': '', 'data-n': i.name },
       h('button', { class: 'chk', role: 'checkbox', 'aria-checked': String(!!i.done), 'aria-label': i.name, 'data-chk': i.id, onclick: () => { S.patch(i.id, { done: i.done ? 0 : 1 }); render(); document.querySelector(`[data-chk="${i.id}"]`)?.focus({ preventScroll: true }); } }, h('span', null, '✓')),
-      h('button', { class: 'nm', onclick: () => itemSheet(i, t) }, h('span', null, i.name)), view.sort ? grip(() => el, list, n) : isTodo(i) ? '' : h('div', { class: 'qty', role: 'group', 'aria-label': i.name + 'の数' }, qb(i, q, -1), h('output', null, q), qb(i, q, 1)));
-    hold(el, list, n, full); return view.sort ? el : swipe(el, () => drop(i));
+      h('button', { class: 'nm', onclick: () => itemSheet(i, t) }, h('span', null, i.name)), isTodo(i) ? '' : h('div', { class: 'qty', role: 'group', 'aria-label': i.name + 'の数' }, qb(i, q, -1), h('output', null, q), qb(i, q, 1)), view.q != null ? '' : grip(() => el, list, n, full));
+    hold(el, list, n, full); return swipe(el, () => drop(i));
   };
-  const show = a => (view.left && !view.sort ? a.filter(i => !i.done) : a);
+  const show = a => (view.left ? a.filter(i => !i.done) : a);
   const add = (tc, isLocal) => {
     const inp = h('input', { type: 'text', placeholder: '持ち物の追加…（例：靴下 3）', 'aria-label': '項目を足す', enterkeyhint: 'done', 'data-add': tc || 'local' });
     return h('form', { class: 'add', onsubmit: e => {
@@ -381,15 +387,16 @@ function vTrip(t) {
   return [
     h('div', { id: 'wx', 'data-id': t.id }),
     view.q != null ? h('input', { type: 'text', id: 'q', value: view.q, placeholder: '持ち物をさがす', 'aria-label': '持ち物をさがす', oninput: e => { view.q = e.target.value; filter(); } }) : '',
-    view.left || view.sort ? h('div', { class: 'tools' }, view.left ? h('button', { 'aria-pressed': 'true', onclick: () => { view.left = false; render(); } }, '残りだけ表示中　✕') : '', view.sort ? h('button', { 'aria-pressed': 'true', onclick: () => { view.sort = false; render(); } }, '並べ替えを終わる　✕') : '') : '',
+    view.left ? h('div', { class: 'tools' }, h('button', { 'aria-pressed': 'true', onclick: () => { view.left = false; render(); } }, '残りだけ表示中　✕')) : '',
     local ? h('section', { class: 'sect' }, h('div', { class: 'cath' }, h('i', null, '🛒'), h('h2', null, '現地で買うもの'), h('span', { class: 'cnt' }, `${dn(loc)} / ${loc.length}`)), h('div', { class: 'rows' }, show(loc).map((i, n, a) => row(i, a, n, loc))), add('', true))
-      : tcs.map(c => {
+      : tcs.map((c, k) => {
         const a = home.filter(i => i.tc === c.id), s = show(a), shut = view.shut.has(c.id) && !view.q;
-        return h('section', { class: 'sect' }, h('div', { class: 'cath' }, h('i', null, c.icon), h('h2', null, c.name), h('span', { class: 'cnt' + (a.length && dn(a) === a.length ? ' full' : '') }, `${dn(a)} / ${a.length}`), h('button', { class: 'ic', 'aria-label': `${c.name}のメニュー`, onclick: () => tcMenu(c, a, t) }, '•••'), h('button', { class: 'ic', 'aria-label': c.name, 'aria-expanded': String(!shut), onclick: () => { shut ? view.shut.delete(c.id) : view.shut.add(c.id); render(); } }, shut ? '﹀' : '︿')),
-          shut ? '' : [h('div', { class: 'rows' }, s.map((i, n) => row(i, s, n, a))), add(c.id, false)]);
+        let sec; const back = () => { const e = document.querySelector(`[data-tc="${c.id}"]`); if (e) scrollBy(0, e.getBoundingClientRect().top - 130); };
+        sec = h('section', { class: 'sect', 'data-sort': '', 'data-tc': c.id }, hold(h('div', { class: 'cath' }, h('i', null, c.icon), h('h2', null, c.name), h('span', { class: 'cnt' + (a.length && dn(a) === a.length ? ' full' : '') }, `${dn(a)} / ${a.length}`), h('button', { class: 'ic', 'aria-label': `${c.name}のメニュー`, onclick: () => tcMenu(c, a, t) }, '•••'), h('button', { class: 'ic', 'aria-label': c.name, 'aria-expanded': String(!shut), onclick: () => { shut ? view.shut.delete(c.id) : view.shut.add(c.id); render(); } }, shut ? '﹀' : '︿'), view.q != null ? '' : grip(() => sec, tcs, k, tcs, back)), tcs, k, tcs, () => sec, back),
+          shut ? '' : [h('div', { class: 'rows' }, s.map((i, n) => row(i, s, n, a))), add(c.id, false)]); return sec;
       }),
     !local ? h('button', { class: 'btn line wide', onclick: () => addSheet(t) }, '＋ アクティビティの追加') : '', local ? '' : packCard(t),
-    h('p', { class: 'note' }, '持ち物は、長押しで上下に動かせます。左にスワイプすると消せます。', h('span', { id: 'wxn' })),
+    h('p', { class: 'note' }, '右端の3本線をつまむと、持ち物もカテゴリも上下に動かせます。左にスワイプすると消せます。', h('span', { id: 'wxn' })),
     h('div', { class: 'dock', role: 'group', 'aria-label': 'どこで用意するか' }, [['home', '🧳 日本で用意', home], ['local', '🛒 現地で買う', loc]].map(([v, x, a]) => h('button', { class: v, 'aria-pressed': String(view.tab === v), onclick: () => { view.tab = v; page = ''; render(); } }, x, h('small', null, `${dn(a)} / ${a.length}`))))];
 }
 const icFold = shut => { const s = document.createElement('span'); s.className = 'fold'; s.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16"/><path d="${shut ? 'M12 8V2m-3 3 3-3 3 3M12 16v6m-3-3 3 3 3-3' : 'M12 2v6m-3-3 3 3 3-3M12 22v-6m-3 3 3-3 3 3'}"/></svg>`; return s; };
@@ -614,10 +621,10 @@ function vMaster(id) {
   const tpls = x => S.all('tpl', t => (x === 'local' ? t.local : t.cat === x && !t.local)), cats = S.all('cat');
   if (id === 'local' || S.get(id)) return vMasterCat(id, tpls(id));
   bar('リストのカスタマイズ', '', syncBtn(), h('button', { class: 'ic', 'aria-label': 'カテゴリを足す', onclick: () => catSheet(null) }, '＋'));
-  const line = (x, icon, name, sub) => { const a = tpls(x), on = a.filter(t => !t.off).length; const el = h('div', { class: 'mrow' }, h('button', { class: 'nm', onclick: () => go('master/' + x) }, h('i', null, icon), h('span', null, h('b', null, name), h('small', null, `${on}件${a.length > on ? `（ほかに候補${a.length - on}件）` : ''}${sub}`))), x === 'local' ? '' : h('button', { class: 'ic', 'aria-label': `${name}のメニュー`, onclick: () => catSheet(S.get(x)) }, '•••'), h('span', { class: 'arr', 'aria-hidden': 'true' }, '›')); return x === 'local' ? el : swipe(el, () => drop(S.get(x), [x, ...a.map(t => t.id)])); };
+  const line = (x, icon, name, sub, l, n) => { const a = tpls(x), on = a.filter(t => !t.off).length; const el = h('div', { class: 'mrow', 'data-sort': '' }, h('button', { class: 'nm', onclick: () => go('master/' + x) }, h('i', null, icon), h('span', null, h('b', null, name), h('small', null, `${on}件${a.length > on ? `（ほかに候補${a.length - on}件）` : ''}${sub}`))), x === 'local' ? '' : h('button', { class: 'ic', 'aria-label': `${name}のメニュー`, onclick: () => catSheet(S.get(x)) }, '•••'), h('span', { class: 'arr', 'aria-hidden': 'true' }, '›'), l ? grip(() => el, l, n, cats) : ''); return x === 'local' ? el : swipe(hold(el, l, n, cats), () => drop(S.get(x), [x, ...a.map(t => t.id)])); };
   const gone = () => [...defaults().values()].filter(r => r.k === 'cat' && !S.get(r.id));
-  return [h('p', { class: 'sub' }, '旅行でカテゴリを選ぶと、有効にした項目が自動で入ります。いらないカテゴリは、左にスワイプすると消せます。'),
-    [...new Set([...GROUPS, ...cats.map(c => c.g)])].filter(g => cats.some(c => c.g === g)).map(g => h('section', { class: 'plain' }, h('h2', null, g), h('div', { class: 'card rows' }, cats.filter(c => c.g === g).map(c => line(c.id, c.icon, c.name, c.on ? '・いつも選ぶ' : ''))))),
+  return [h('p', { class: 'sub' }, '旅行でカテゴリを選ぶと、有効にした項目が自動で入ります。右端の3本線で順番を変えられます。いらないカテゴリは、左にスワイプすると消せます。'),
+    [...new Set([...GROUPS, ...cats.map(c => c.g)])].filter(g => cats.some(c => c.g === g)).map(g => h('section', { class: 'plain' }, h('h2', null, g), h('div', { class: 'card rows' }, cats.filter(c => c.g === g).map((c, n, l) => line(c.id, c.icon, c.name, c.on ? '・いつも選ぶ' : '', l, n))))),
     h('section', { class: 'plain' }, h('h2', null, '現地で買う'), h('div', { class: 'card' }, line('local', '🛒', '現地で買うもの', ''))),
     gone().length ? h('button', { class: 'btn line wide', onclick: () => backSheet(gone()) }, '消したカテゴリを戻す') : '',
     h('button', { class: 'btn line wide', onclick: () => pasteSheet(null) }, 'まとめて足す')];
@@ -691,9 +698,9 @@ function watchVersion() {
   try { await S.openStore(); } catch { $('#app').textContent = 'この端末に保存できないため開けません。プライベートブラウズを切って開き直してください。'; return; }
   S.hooks({ error: () => toast('保存できませんでした。端末の空き容量を確かめてください'), change: () => { Y.markDirty(); later(); } });
   addPackr();
-  const drop = dropRecords(S.recs); if (drop.length) { S.accept(drop); Y.markDirty(); }
+  for (const f of [dropRecords, tuneRecords]) { const l = f(S.recs); if (l.length) { S.accept(l); Y.markDirty(); } }
   SEED_BAGS.forEach((b, i) => { const r = S.get('bag-seed-' + i); if (r?.name === OLD_BAG_NAMES[i]) S.patch(r.id, { name: b.name }); });
-  addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); view.sort = false; view.q = null; if (!location.hash.startsWith('#trip')) view.tab = 'home'; render(); });
+  addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach(d => d.close()); view.q = null; if (!location.hash.startsWith('#trip')) view.tab = 'home'; render(); });
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('online', () => { wx = {}; doSync(); if (!busyTyping()) render(); }); addEventListener('offline', () => { if (!busyTyping()) render(); });
   document.addEventListener('visibilitychange', async () => { if (document.hidden) return; await S.reload(); if (!busyTyping()) render(); if (Date.now() - Y.lastSync() > 6e4) doSync(); });
