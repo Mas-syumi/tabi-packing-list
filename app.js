@@ -147,15 +147,15 @@ let page = '', view = { tab: 'home', left: false, sort: false, q: null, shut: ne
 const go = p => { location.hash = p; };
 let big = '';
 function bar(title, back, ...right) {
-  big = title;
+  big = title; $('#app').classList.toggle('top', back == null);
   $('#bar').replaceChildren(h('div', { class: 'in' }, back != null ? h('button', { class: 'ic', 'aria-label': '戻る', onclick: () => (typeof back === 'function' ? back() : go(back)) }, '‹') : '', h('span', { class: 'mini', 'aria-hidden': 'true' }, title), ...right));
   document.title = title === '旅行' ? '旅のパッキングリスト' : `${title}｜旅のパッキングリスト`;
 }
 const onScroll = () => $('#bar').classList.toggle('on', scrollY > 46);
 function syncBtn() {
   if (!Y.configured() || !Y.linked()) return '';
-  const st = syncing ? '同期中…' : !navigator.onLine ? 'オフライン' : !Y.ready() ? '同期する' : syncErr ? '再同期' : Y.dirty() ? '未同期' : '同期ずみ';
-  return h('button', { class: 'syncb' + (st === '同期ずみ' ? ' ok' : ''), onclick: () => (Y.ready() ? doSync(true) : navigator.onLine ? Y.login() : toast('つながったら同期できます。変更は端末に残っています')) }, st);
+  const st = syncing ? '同期中…' : !navigator.onLine ? 'オフライン' : !Y.ready() ? '同期する' : syncErr ? '再同期' : Y.dirty() ? '未同期' : '同期済み';
+  return h('button', { class: 'syncb' + (st === '同期済み' ? ' ok' : ''), onclick: () => (Y.ready() ? doSync(true) : navigator.onLine ? Y.login() : toast('つながったら同期できます。変更は端末に残っています')) }, st);
 }
 function render() {
   if (swiping) { lateDraw = true; return; }
@@ -460,7 +460,7 @@ function catSheet(c, trip) {
       } }, '保存する'),
       c && !trip ? h('div', { class: 'pair' }, [[-1, '上へ動かす'], [1, '下へ動かす']].map(([d, x]) => h('button', { class: 'btn', onclick: () => { const l = S.all('cat'), same = l.filter(y => y.g === c.g), to = same[same.findIndex(y => y.id === c.id) + d]; if (!to) return toast('これ以上は動かせません'); reorder(l, l.findIndex(y => y.id === c.id), l.indexOf(to)); toast('動かしました'); } }, x))) : '',
       c ? h('button', { class: 'btn danger wide', onclick: () => { const un = S.remove([c.id, ...S.all('tpl', t => t.cat === c.id && !t.local).map(t => t.id)]); close(); toast(`「${c.name}」と中の項目を消しました`, un); } }, 'カテゴリと中の項目を消す') : '',
-      c ? h('p', { class: 'note' }, '作成ずみの旅行のリストは変わりません。') : ''];
+      c ? h('p', { class: 'note' }, '作成済みの旅行のリストは変わりません。') : ''];
   });
 }
 
@@ -623,7 +623,7 @@ function vMasterCat(id, list) {
     e.preventDefault(); const got = parseItems(inp.value); if (!got.length) return; let o = nextO(list);
     S.put(...got.map(g => ({ id: S.uid(), k: 'tpl', cat: isL ? '' : id, name: g.name, rule: g.rule, local: isL ? 1 : 0, o: o++ }))); render(); document.querySelector('[data-add]')?.focus({ preventScroll: true });
   } }, inp, h('button', { class: 'btn', type: 'submit' }, '足す'))),
-    h('p', { class: 'note' }, '左にスワイプすると消せます。丸をタップすると、有効・無効が切り替わります。無効のものは候補として残り、旅行には入りません。名前をタップすると、数や大きさを直せます。作成ずみの旅行は変わりません。')];
+    h('p', { class: 'note' }, '左にスワイプすると消せます。丸をタップすると、有効・無効が切り替わります。無効のものは候補として残り、旅行には入りません。名前をタップすると、数や大きさを直せます。作成済みの旅行は変わりません。')];
 }
 
 /* ---------- 設定・同期 ---------- */
