@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { calcQty, itemQty, tripDays, mergeRecs, parseItems, addDays, distanceKm } from '../logic.js';
+const trip = { start: '2026-12-28', end: '2027-01-04', wash: 0 };
+test('日数は年をまたいでも数えられる', () => { assert.equal(tripDays(trip), 8); assert.equal(addDays('2026-12-31', 1), '2027-01-01'); });
+test('日数から個数を出す・洗濯・予備・最大', () => {
+  assert.equal(calcQty(3, trip), 3);
+  assert.equal(calcQty({ per: 1, wash: 1 }, trip), 8);
+  assert.equal(calcQty({ per: 1, wash: 1 }, { ...trip, wash: 4 }), 4);
+  assert.equal(calcQty({ per: 1, wash: 0 }, { ...trip, wash: 4 }), 8);
+  assert.equal(calcQty({ per: 3, wash: 1, plus: 1 }, trip), 4);
+  assert.equal(calcQty({ per: 1, max: 5 }, trip), 5);
+  assert.equal(itemQty({ rule: { per: 1 }, q: 2 }, trip), 2);
+});
+test('合流は新しいほうを採り、削除も伝わる', () => {
+  const l = new Map([['a', { id: 'a', k: 'i', u: 5, ok: 1 }], ['b', { id: 'b', k: 'i', u: 1 }]]);
+  const r = mergeRecs(l, [{ id: 'a', k: 'i', u: 3 }, { id: 'b', k: 'i', u: 2, del: 1 }, { id: 'c', k: 'i', u: 1 }, null, { id: 1 }]);
+  assert.deepEqual(r.take.map(x => x.id), ['b', 'c']); assert.equal(r.ahead, true);
+  assert.equal(mergeRecs(new Map([['a', { id: 'a', k: 'i', u: 1 }]]), [{ id: 'a', k: 'i', u: 1 }]).ahead, false);
+});
+test('貼り付けた文章を読む', () => {
+  const p = parseItems('了解です。\n# 服\n- 下着 1日1つ 洗濯\n- ズボン 3日に1つ＋予備1\n- セーター ×2\n- 靴下（7足）\n【現地で買うもの】\n・洗剤\nトイレ：歯ブラシ、綿棒３、香水');
+  const f = n => p.find(x => x.name === n);
+  assert.equal(f('下着').rule.per, 1); assert.equal(f('下着').cat, '服'); assert.equal(f('下着').rule.wash, 1);
+  assert.deepEqual(f('ズボン').rule, { per: 3, plus: 1, max: 0, wash: 0 });
+  assert.equal(f('セーター').rule, 2); assert.equal(f('靴下').rule, 7);
+  assert.equal(f('洗剤').local, true); assert.equal(f('綿棒').rule, 3); assert.equal(f('香水').cat, 'トイレ');
+});
+test('東京〜ローマの距離', () => { const d = distanceKm({ lat: 35.68, lon: 139.76 }, { lat: 41.89, lon: 12.48 }); assert.ok(d > 9700 && d < 10000); });
