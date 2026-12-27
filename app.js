@@ -155,7 +155,7 @@ function alsoTrip(gone, added, msg, un, kids = []) { // kids: カテゴリとい
   const its = S.all('it', i => i.trip === t.id);
   for (const r of gone) {
     if (r.k === 'cat') { const c = S.get(`${t.id}:${r.id}`); if (!c) continue; const l = its.filter(i => i.tc === c.id && !i.local); ids.push(c.id, ...l.map(i => i.id)); only.push(...l.filter(i => !kids.some(x => x.id === i.src || (i.src && x.name === i.name && l.filter(j => j.name === i.name).length === 1))).map(i => i.name)); names.push(`「${c.name}」` + (l.length ? `と中の${l.length}件` : '')); continue; }
-    const same = its.filter(i => i.src === r.id), byName = its.filter(i => i.name === r.name && (r.local ? i.local : !i.local && i.tc === `${t.id}:${r.cat}`)), l = same.length ? same : byName.length === 1 ? byName : []; // 旅行で名前を変えていても見つける。手で足した同じ名前のものは、同じカテゴリに1件だけのとき
+    const same = its.filter(i => i.src === r.id), byName = its.filter(i => i.name === r.name && (r.local ? i.local : !i.local && i.tc === `${t.id}:${r.cat}`)), l = same.length ? same : byName.length === 1 && !S.all('tpl', x => x.name === r.name && (r.local ? x.local : !x.local && x.cat === r.cat)).length ? byName : []; // 旅行で名前を変えていても見つける。手で足した同じ名前のものは、同じカテゴリに1件だけのとき
     own.push(...l.filter(i => !i.src).map(i => i.name)); ids.push(...l.map(i => i.id)); names.push(...l.map(i => ((r.local ? i.local : !i.local && i.tc === `${t.id}:${r.cat}`) ? '' : `「${where(i)}」の`) + `「${i.name}」`)); // 旅行で別の場所へ移していたら、その場所も書く
   }
   for (const c of added.filter(r => r.k === 'cat')) if (!S.get(`${t.id}:${c.id}`)) put.push({ id: `${t.id}:${c.id}`, k: 'tc', trip: t.id, cat: c.id, name: c.name, icon: c.icon, o: c.o });
@@ -163,13 +163,13 @@ function alsoTrip(gone, added, msg, un, kids = []) { // kids: カテゴリとい
   for (const r of added.filter(r => r.k === 'tpl' && !r.off)) {
     const tc = r.local ? '' : `${t.id}:${r.cat}`; if (srcs.has(r.id) || (tc && !S.get(tc) && !put.some(p => p.id === tc))) continue;
     // 同じ名前の物がもうあるとき：同じ所なら足さない。別の所なら、1つずつ足すときだけ、どこにあるかを出して聞く
-    if (has.has(r.name)) { const l = its.filter(i => i.name === r.name); if (!l.length || added.some(x => x.k === 'cat') || put.some(p => p.k === 'it' && p.tc === tc && p.name === r.name) || l.some(i => (r.local ? i.local : !i.local && i.tc === tc))) continue; dup.push(`「${r.name}」は、${t.name}の${[...new Set(l.map(where))].map(x => `「${x}」`).join('')}にもうあります。`); }
+    if (has.has(r.name)) { const l = its.filter(i => i.name === r.name); if (!l.length || added.some(x => x.k === 'cat') || put.some(p => p.k === 'it' && p.tc === tc && p.name === r.name) || l.some(i => (r.local ? i.local : !i.local && i.tc === tc))) continue; dup.push([r.name, `「${r.name}」は、${t.name}の${[...new Set(l.map(where))].map(x => `「${x}」`).join('')}にもうあります。`]); }
     has.add(r.name); end[tc] ??= nextO(its.filter(i => (r.local ? i.local : i.tc === tc && !i.local))); put.push({ ...fromTpl(t.id, tc, r), o: end[tc]++ });
   }
   if (!ids.length && !put.length) return plain();
   const n = put.filter(r => r.k === 'it'), del = ids.length > 0, tcs = put.filter(r => r.k === 'tc').map(c => `「${c.name}」`).join(''), what = del ? names.join('') : tcs ? tcs + (n.length ? `と中の${n.length}件` : '') : some(n.map(i => i.name));
   let yes = false; render(); // 後ろの画面にも、消した・足した結果を出しておく
-  sheet(`${t.name}にも反映しますか？`, close => [h('p', null, del ? `${t.name}のリストからも、${what}を消しますか？` : `${t.name}のリストにも、${what}を足しますか？`), dup.slice(0, 3).map(x => h('p', null, x)), only.length ? h('p', null, `この旅行だけに足した${some(only)}も消えます。`) : '', own.length ? h('p', null, `${some(own)}は、${t.name}に直接足した物です。`) : '',
+  sheet(`${t.name}にも反映しますか？`, close => [h('p', null, del ? `${t.name}のリストからも、${what}を消しますか？` : `${t.name}のリストにも、${what}を足しますか？`), dup.slice(0, 3).map(x => h('p', null, x[1])), dup.length > 3 ? h('p', null, `${dup.slice(3).map(x => `「${x[0]}」`).join('')}も、${t.name}にもうあります。`) : '', only.length ? h('p', null, `この旅行だけに足した${only.map(x => `「${x}」`).join('')}も消えます。`) : '', own.length ? h('p', null, `${some(own)}は、${t.name}に直接足した物です。`) : '',
     h('div', { class: 'pair' }, h('button', { class: 'btn', onclick: close }, '初期リストだけ'), h('button', { class: 'btn main', onclick: () => { yes = true; close(); } }, del ? `${t.name}からも消す` : `${t.name}にも足す`))]).addEventListener('close', () => {
     if (!yes) plain();
     else {
@@ -455,7 +455,7 @@ function drawWx(t) {
 }
 function vTrip(t) {
   const ids = S.all('tc', x => x.trip === t.id).map(c => c.id), allShut = ids.length > 0 && ids.every(i => view.shut.has(i));
-  bar(t.name, '', syncBtn(), h('div', { class: 'grp' }, h('button', { class: 'ic', 'aria-label': allShut ? 'カテゴリを全部ひらく' : 'カテゴリを全部たたむ', onclick: () => { ids.forEach(i => (allShut ? view.shut.delete(i) : view.shut.add(i))); render(); } }, icFold(allShut)), h('button', { class: 'ic', 'aria-label': '旅行のメニュー', onclick: () => tripMenu(t) }, svgIc('dots')), h('button', { class: 'ic', 'aria-label': '持ち物をさがす', 'aria-pressed': String(view.q != null), onclick: () => { view.q = view.q == null ? '' : null; render(); $('#q')?.focus(); } }, icSearch())));
+  bar(t.name, '', syncBtn(), h('div', { class: 'grp' }, h('button', { class: 'ic', 'data-foldall': '', 'aria-label': allShut ? 'カテゴリを全部ひらく' : 'カテゴリを全部たたむ', onclick: () => { ids.forEach(i => (allShut ? view.shut.delete(i) : view.shut.add(i))); render(); } }, icFold(allShut)), h('button', { class: 'ic', 'aria-label': '旅行のメニュー', onclick: () => tripMenu(t) }, svgIc('dots')), h('button', { class: 'ic', 'aria-label': '持ち物をさがす', 'aria-pressed': String(view.q != null), onclick: () => { view.q = view.q == null ? '' : null; render(); $('#q')?.focus(); } }, icSearch())));
   const items = S.all('it', i => i.trip === t.id), home = items.filter(i => !i.local), loc = items.filter(i => i.local), dn = a => a.filter(i => i.done).length;
   const local = view.tab === 'local';
   // 数：1なら＋だけ、2つ以上は数字だけ。押すと − 数 ＋ が開く。真ん中の数か、ほかを触ると閉じ、4秒さわらなくても閉じる
@@ -521,6 +521,7 @@ const icSearch = () => { const s = document.createElement('span'); s.className =
 const filter = () => {
   const q = (view.q || '').trim().toLowerCase();
   document.querySelectorAll('.item[data-n]').forEach(e => { e.hidden = q ? !e.dataset.n.toLowerCase().includes(q) : e.dataset.left != null; });
+  const all = $('[data-foldall]'); if (all) all.hidden = !!q;
   document.querySelectorAll('.sect').forEach(s => {
     s.hidden = !!q && !s.querySelector('.item:not([hidden])');
     s.querySelectorAll('.cath [aria-expanded]').forEach(e => { e.hidden = !!q; }); // 見つけた物はたためないので、「＞」は出さない
@@ -775,7 +776,7 @@ function vMasterCat(id, list) {
   const inp = h('input', { type: 'text', placeholder: '持ち物の追加…', 'aria-label': '持ち物の追加', enterkeyhint: 'done', 'data-add': id });
   return [h('section', { class: 'sect' }, h('div', { class: 'rows' }, list.map(row)), h('form', { class: 'add', onsubmit: e => {
     e.preventDefault(); const got = parseItems(inp.value); if (!got.length) return; inp.value = ''; let o = nextO(list);
-    const out = got.map(g => ({ id: S.uid(), k: 'tpl', cat: isL ? '' : id, name: g.name, rule: g.rule, local: isL ? 1 : 0, o: o++ }));
+    const out = got.filter((g, i) => got.findIndex(x => x.name === g.name) === i).map(g => ({ id: S.uid(), k: 'tpl', cat: isL ? '' : id, name: g.name, rule: g.rule, local: isL ? 1 : 0, o: o++ }));
     S.put(...out); render(); document.querySelector('[data-add]')?.focus({ preventScroll: true }); alsoTrip([], out, '', () => S.remove(out.map(r => r.id)));
   } }, plus(inp), inp, h('button', { class: 'btn', type: 'submit' }, '足す'))),
     h('p', { class: 'note' }, '左にスワイプすると消せます。丸をタップすると、有効・無効が切り替わります。無効のものは候補として残り、旅行には入りません。名前をタップすると、直したり消したりできます。消す・足すときは、直近の旅行にも反映するか聞きます。')];
