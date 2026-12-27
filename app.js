@@ -481,7 +481,7 @@ function vTrip(t) {
       e.preventDefault(); const got = parseItems(inp.value); if (!got.length) return; inp.value = '';
       const list = S.all('it', i => i.trip === t.id && !!i.local === isLocal && (isLocal || i.tc === tc)); let o = nextO(list);
       S.put(...got.map(g => ({ id: S.uid(), k: 'it', trip: t.id, tc, name: g.name, rule: g.rule, local: isLocal ? 1 : 0, done: 0, o: o++ }))); render(); document.querySelector(`[data-add="${tc || 'local'}"]`)?.focus({ preventScroll: true });
-    } }, inp, h('button', { class: 'btn', type: 'submit' }, '足す'));
+    } }, plus(inp), inp, h('button', { class: 'btn', type: 'submit' }, '足す'));
   };
   const tcs = S.all('tc', x => x.trip === t.id);
   return [
@@ -510,6 +510,8 @@ const ICONS = {
 const svgIc = k => { const s = document.createElement('span'); s.className = 'fold'; s.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`; return s; };
 // 右向きは、開くか別の画面へ進む印。その場で開いているあいだは下を向く
 const chev = open => h('span', { class: 'chev' + (open ? ' dn' : ''), 'aria-hidden': 'true' });
+// 追加の欄の左の「＋」。文字があれば足し、なければ書き始める
+const plus = inp => h('button', { class: 'plus', type: 'submit', 'aria-label': '足す', onclick: e => { if (!inp.value.trim()) { e.preventDefault(); inp.focus(); } } }, '＋');
 const icSearch = () => { const s = document.createElement('span'); s.className = 'mag'; return s; };
 const filter = () => { const q = (view.q || '').trim().toLowerCase(); document.querySelectorAll('.item[data-n]').forEach(e => { e.hidden = !!q && !e.dataset.n.toLowerCase().includes(q); }); document.querySelectorAll('.sect').forEach(s => { s.hidden = !!q && !s.querySelector('.item:not([hidden])'); }); };
 function tcMenu(c, items, t) {
@@ -762,7 +764,7 @@ function vMasterCat(id, list) {
     e.preventDefault(); const got = parseItems(inp.value); if (!got.length) return; inp.value = ''; let o = nextO(list);
     const out = got.map(g => ({ id: S.uid(), k: 'tpl', cat: isL ? '' : id, name: g.name, rule: g.rule, local: isL ? 1 : 0, o: o++ }));
     S.put(...out); render(); document.querySelector('[data-add]')?.focus({ preventScroll: true }); alsoTrip([], out, '', () => S.remove(out.map(r => r.id)));
-  } }, inp, h('button', { class: 'btn', type: 'submit' }, '足す'))),
+  } }, plus(inp), inp, h('button', { class: 'btn', type: 'submit' }, '足す'))),
     h('p', { class: 'note' }, '左にスワイプすると消せます。丸をタップすると、有効・無効が切り替わります。無効のものは候補として残り、旅行には入りません。名前をタップすると、直したり消したりできます。消す・足すときは、直近の旅行にも反映するか聞きます。')];
 }
 
