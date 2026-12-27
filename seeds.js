@@ -169,6 +169,17 @@ export function reviseRecords(recs, first = [...recs.values()].some(r => r.k ===
   }
   return [...out.values()];
 }
+// 旅行の持ち物の名前から、メモのカッコ書きを外す（「（予備）」のように物を見分けるものは残す）。財布は新しいものと2つ持つ。一度だけ
+const TIDY_AT = 1798350777274;
+export function tidyRecords(recs) {
+  const its = [...recs.values()].filter(r => r.k === 'it' && !r.del); if (!its.length || recs.has('seed-tidy-1')) return [];
+  const out = [{ id: 'seed-tidy-1', k: 'mark', u: TIDY_AT }], up = r => Math.max(TIDY_AT, r.u + 1);
+  for (const r of its) {
+    const name = r.name.replace(/（[^）]*(届いたら|入れる)）$/, ''); if (name !== r.name) out.push({ ...r, name, u: up(r) });
+    if (name === '新しい財布' && !its.some(x => x.trip === r.trip && x.name === '財布')) out.push({ ...r, id: r.trip + ':wallet', name: '財布', src: '', done: 0, o: r.o + .5, u: TIDY_AT });
+  }
+  return out;
+}
 // 使わないと決めたカテゴリ（2026-12-27）。DROP_AT より前の記録だけを消すので、「消したカテゴリを戻す」で戻したものはそのまま残る
 const DROP = ['camp', 'cruise', 'second', 'bike', 'ship', 'beach', 'pool', 'winter', 'golf', 'cycle', 'gym', 'hike', 'fes', 'baby'].map(k => 'cat-' + k), DROP_AT = 1798345775444;
 export function dropRecords(recs) {

@@ -99,3 +99,8 @@ test('決めた中身への見直しは、旅行だけの物とチェックず�
   assert.equal(g('a').name, 'スマートウォッチ'); assert.equal(g('b').tc, tc('carry')); assert.ok(g('c').del); assert.ok(!g('d').del && g('d').done); assert.equal(g('e').u, 5); assert.equal(g('mine').u, 5);
   assert.equal(g(tc('toilet')).name, '洗面用具'); assert.ok([...r.values()].some(x => x.k === 'it' && x.name === 'フロス')); assert.equal(reviseRecords(r).length, 0);
 });
+test('メモのカッコだけを外し、財布を2つにするのは一度だけ', async () => {
+  const { tidyRecords } = await import('../seeds.js'), r = new Map([['a', '新しい財布（明日届いたら）'], ['b', 'クレジットカード（予備）'], ['c', 'タグ（財布に入れる）']].map(([id, name]) => [id, { id, k: 'it', trip: 't', tc: 't:x', name, o: 1, u: 5 }]));
+  tidyRecords(r).forEach(x => r.set(x.id, x));
+  assert.deepEqual([...r.values()].filter(x => x.k === 'it').map(x => x.name), ['新しい財布', 'クレジットカード（予備）', 'タグ', '財布']); assert.equal(tidyRecords(r).length, 0);
+});
