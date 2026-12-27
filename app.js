@@ -242,10 +242,10 @@ function drawBadge() {
 function badgeBox() {
   if (!isIOS) return '';
   const st = !navigator.setAppBadge || !window.Notification ? 'no' : Notification.permission;
+  if (st === 'granted') return ''; // もう出ているので、案内はいらない
   return h('section', { class: 'card pad set' }, h('h3', null, 'アイコンの数字'),
     st === 'no' ? h('p', null, 'Safariの共有ボタンから「ホーム画面に追加」し、そのアイコンから開くと、残りの数を出せます。')
-      : st === 'granted' ? h('p', null, 'まだ用意していない物の数を、アイコンに出しています。')
-        : st === 'denied' ? h('p', null, 'iPhoneの「設定」→「通知」→「旅のパッキング」で通知を許可すると、残りの数が出ます。')
+      : st === 'denied' ? h('p', null, 'iPhoneの「設定」→「通知」→「旅のパッキング」で通知を許可すると、残りの数が出ます。')
           : h('button', { class: 'btn wide main', onclick: async () => { await Notification.requestPermission(); badge = null; drawBadge(); render(); } }, '残りの数をアイコンに出す'));
 }
 
