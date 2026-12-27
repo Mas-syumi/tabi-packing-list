@@ -680,7 +680,7 @@ function vPack(t) {
     liquid.length ? h('p', { class: 'note' }, `機内に持ち込む液体：${liquid.map(r => r.i.name).join('、')}。国際線では100ml以下の容器で、1Lの透明な袋に入る分だけです。`) : '',
     sug.length ? h('section', { class: 'card pad' }, h('h3', null, v.level === 'ok' ? 'もっと空けるなら' : '削るならこのあたり'), h('div', null, sug.map(s => h('div', { class: 'sugrow' }, h('span', null, h('b', null, s.r.i.name + (s.r.n > 1 ? ` ×${s.r.n}` : '')), h('small', null, `約${L1(s.v)}L・${Math.round(s.g)}g 空く`)), h('button', { class: 'btn', onclick: () => apply(s) }, ACT[s.act][0])))), h('small', null, 'チェックを付けた（もう入れた）ものは出しません。')) : '',
     h('button', { class: 'btn main wide', onclick: () => copy(packText(t, p, v), 'コピーしました。Claudeのチャットに貼ってください') }, 'Claudeに相談する文章をコピー'),
-    h('details', { class: 'card pad' }, h('summary', null, `着ていく・身につける ${p.worn.length}件`), h('p', null, p.worn.map(r => r.i.name).join('、') || 'なし')),
+    h('details', { class: 'card pad' }, h('summary', null, `着ていくのでカバンに入れない物 ${p.worn.length}件`), h('p', null, p.worn.map(r => r.i.name).join('、') || 'なし')),
     p.unknown.length ? h('section', { class: 'card pad' }, h('h3', null, '大きさがわからないもの'), h('p', { class: 'note' }, '仮に0.3L・100gで計算しています。大きいものは、タップして入れてください。'), h('div', { class: 'chips' }, p.unknown.map(r => h('button', { class: 'btn', onclick: () => itemSheet(r.i, t) }, r.i.name)))) : ''];
 }
 function packText(t, p, v) {
